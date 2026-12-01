@@ -102,7 +102,7 @@ def build(args: argparse.Namespace) -> EquipmentNode:
         drain_hooks.insert(0, pld_handler.release_on_shutdown)
     if model is None and pld_handler is not None and args.camera == "sim":
         # A pld-service twin with no webcam: the sim camera's overlay follows the service.
-        model = PldSceneSource(pld_handler.state_monitor)
+        model = PldSceneSource(pld_handler.state_monitor, pld_handler.client)
     camera_kind = args.camera or ("webcam" if args.src == "path" else "sim")  # as build_camera picks
     camera, _, _ = build_camera(args.src, model=model, kind=camera_kind)
 

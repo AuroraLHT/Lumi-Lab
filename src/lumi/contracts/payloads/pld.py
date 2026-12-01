@@ -279,21 +279,28 @@ class PldRheed(BaseModel):
 
 
 class PldBypass(BaseModel):
-    """The bypass-valve stepper (Arduino board, firmware 2.1) on pld-service's own link
-    (98af5c6). Positions are full steps, + toward open, 0 = the close switch once homed.
-    Not yet run on hardware: travel, the closed end and a safe rpm come from the bench test."""
+    """The bypass-valve stepper (Arduino board, firmware 2.7 to 2.10) on pld-service's own
+    link, turning the VAT angle valve in MV11's line. Positions, steps and speeds are at the
+    valve (REA 3bc6ab0): full steps, 10000 per valve turn, + toward open; 0 = home, 250
+    steps above the close switch once homed (100 on firmware 2.9); at most 4 valve rpm.
+    pld-service refuses moves unless the board reports firmware 2.7 to 2.10. Not yet run by
+    pld-service on the board."""
 
     present: bool = Field(False, description="The service has a link to the board")
     connected: bool = Field(False, description="The board answered the last poll")
     port: str = ""
     firmware: str = ""
-    state: str = Field("", description="IDLE, MOVE, SEEK_OPEN, SEEK_CLOSE, SETTLE")
+    state: str = Field("", description="IDLE, MOVE, SEEK_OPEN, BACKOFF_OPEN, SEEK_CLOSE, BACKOFF_CLOSE, JOG (a maintenance jog from "
+                                        "pld-gui, firmware 2.8+; it clears homed), SETTLE")
     position: float | None = Field(
-        None, description="Full steps, + toward open; None right after a board reset or a lost link")
+        None, description="Full steps at the valve (10000 per turn), + toward open; None right after a "
+                           "board reset or a lost link")
     homed: bool = Field(
-        False, description="0 = the close switch; false after a board reset or a lost link, and bypass_move_to "
+        False, description="0 = home, 250 steps above the close switch (100 on firmware 2.9); false after a "
+                           "board reset, a lost link or a maintenance jog, and bypass_move_to "
                            "is refused until bypass_home")
-    open_position: float | None = Field(None, description="Where the open switch was last hit; None = not known")
+    open_position: float | None = Field(
+        None, description="The open end, where bypass_open_fully parks (homed); None = not known")
     open_fraction: float | None = Field(
         None, description="position / open_position; None unless homed and both known")
     close_switch: bool = False
@@ -301,18 +308,18 @@ class PldBypass(BaseModel):
     energized: bool = Field(
         False, description="Coils powered; the board powers them off 1 s after every move (no holding torque)")
     rpm: float | None = Field(
-        None, description="The board's speed; it boots at 10 rpm, so a set speed is lost on a board reset")
+        None, description="The board's speed; it boots at 4 rpm, so a set speed is lost on a board reset")
     last_end: str = Field(
         "", description="The last move's end line: 'EVT DONE pos=<p>', 'EVT STOPPED reason=<...> pos=<p>' or "
-                        "'EVT FAULT code=<n> reason=<...> pos=<p>'; '' = none yet")
+                        "'EVT FAULT code=<n> reason=<...> pos=<p>' (code 5: home again / check the switch); "
+                        "'' = none yet")
     moves_ended: int = Field(0, description="Counts the end lines")
     error: str = Field("", description="The last link or board error; '' = none")
-    max_rpm: float | None = Field(None, description="[bypass] max_rpm: bypass_set_speed's cap")
+    max_rpm: float | None = Field(None, description="[bypass] max_rpm, valve rpm (4): bypass_set_speed's cap")
     max_steps: float | None = Field(None, description="[bypass] max_steps")
     motion_enabled: bool = Field(
-        False, description="[bypass] motion = 1. False (the default while the mechanism is redesigned, "
-                           "2026-11-19): home, open-fully, move-to and move-by are refused; stop, release "
-                           "and set-speed still work")
+        False, description="[bypass] motion = 1 (the default again since REA 5cf0270). False: home, "
+                           "open-fully, move-to and move-by are refused; stop, release and set-speed still work")
 
 
 class PldSequenceStatus(BaseModel):
@@ -611,13 +618,15 @@ class PldBypassMoveRequest(BaseModel):
 
 
 class PldBypassStepsRequest(BaseModel):
-    steps: int = Field(description="bypass_move_to: absolute full steps (0 = the close switch); "
-                                   "bypass_move_by: relative full steps, + toward open")
+    steps: int = Field(description="Full steps at the valve, 10000 per turn. bypass_move_to: absolute "
+                                   "(0 = home, 250 steps above the close switch; 100 on firmware 2.9); "
+                                   "bypass_move_by: "
+                                   "relative, + toward open")
     wait: bool = True
 
 
 class PldBypassSpeedRequest(BaseModel):
-    rpm: float = Field(gt=0, description="Up to bypass.max_rpm")
+    rpm: float = Field(gt=0, description="Valve rpm, up to bypass.max_rpm (4)")
 
 
 class PldRheedFocusRequest(BaseModel):

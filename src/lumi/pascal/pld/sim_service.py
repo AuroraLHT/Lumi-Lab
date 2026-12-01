@@ -113,6 +113,8 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
                        "last_end": "", "moves_ended": 0}
         self.bypass_motion = True  # [bypass] motion (be75673; off by default there, on here for the tests)
         self.read_only = False  # reported only, as hardware without --allow-operations would
+        # [motion] sample_zero (REA 0a3b850): the raw sample angle shown and moved to as 0.
+        self.sample_zero = 0.0
         self._subscribers: list[queue.Queue] = []
 
     # --- helpers ------------------------------------------------------------------
@@ -199,7 +201,8 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
                 ),
                 motion=pb.Motion(
                     target_angle=m.rotation.position, target="" if busy_target else m.target_slot,
-                    sample_angle=m.sample_rot.position, mask_position=m.mask1.position,
+                    sample_angle=(m.sample_rot.position - self.sample_zero) % 360,
+                    mask_position=m.mask1.position,
                     rheed_gun_x=m.rheed_gun_x.position,
                     axes={
                         name: pb.STOPPED if self.motors_stopped else (pb.MOVING if axis.busy else pb.IDLE)
@@ -276,8 +279,25 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
         them)."""
         names = {**SIM_TARGET_NAMES, **dict(settings.get("pascal.sim.target_names", {}) or {})}
         return pb.SettingsReply(file="(Lumi simulator)", settings=[
-            pb.Setting(section="target_names", key=slot, value=str(names.get(slot, "")), live=True,
-                       help=f"Material in slot {slot}") for slot in "ABCDEF"])
+            *(pb.Setting(section="target_names", key=slot, value=str(names.get(slot, "")), live=True,
+                         help=f"Material in slot {slot}") for slot in "ABCDEF"),
+            pb.Setting(section="motion", key="sample_zero", value=f"{self.sample_zero:g}", unit="°", live=True,
+                       help="The PLC's sample angle shown as 0°")])
+
+    def SetSettings(self, request, context):
+        """Only [motion] sample_zero, the one setting Lumi writes (zero_sample)."""
+        self._require_control(context)
+        for change in request.changes:
+            if (change.section, change.key) != ("motion", "sample_zero"):
+                return self._no(f"[{change.section}] {change.key}: not settable on the simulator")
+            try:
+                zero = float(change.value)
+            except ValueError:
+                return self._no(f"[motion] sample_zero: {change.value!r} is not a number")
+            if not 0.0 <= zero < 360.0:
+                return self._no("[motion]: sample_zero must be an angle in 0..360 (degrees)")
+            self.sample_zero = zero
+        return self._ok("settings changed")
 
     def WatchState(self, request, context):
         period = 1.0 / request.rate_hz if request.rate_hz > 0 else 0.1
@@ -339,7 +359,8 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
     def SetSamplePosition(self, request, context):
         if request.speed_mm_s or request.accel_mm_s_per_ms:
             return self._no("sample move refused: speed and accel can be set for Mask1 only")
-        return self._motion(request, context, lambda: self.model.set_sample_angle(request.position),
+        raw = (request.position + self.sample_zero) % 360  # the goal is from sample_zero
+        return self._motion(request, context, lambda: self.model.set_sample_angle(raw),
                             f"sample {request.position:g}")
 
     def SetRheedGunX(self, request, context):
@@ -350,7 +371,7 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
 
     def _named_axes(self):
         m = self.model
-        return (("TG", m.rotation), ("Mask1", m.mask1), ("RHEED gun X", m.rheed_gun_x), ("Substrate", m.sample_rot))
+        return (("TG", m.rotation), ("Mask1", m.mask1), ("RHEED gun X", m.rheed_gun_x), ("Sample", m.sample_rot))
 
     def StopMotors(self, request, context):
         # Any client, with or without control, as StopFire.
@@ -361,7 +382,7 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
             for name, axis in self._named_axes():
                 if axis.busy:
                     axis.target = axis.position
-                    if name != "Substrate":  # the sample rotation has no home
+                    if name != "Sample":  # the sample rotation has no home
                         self.homing_needed.add(name)
             if m._pending_slot is not None:
                 m._pending_slot, m.target_slot = None, ""

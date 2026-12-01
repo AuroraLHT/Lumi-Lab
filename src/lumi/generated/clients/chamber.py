@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: 18fe15180d135bf5
+# contract_hash: f05e8066aa46fba0
 
 """Generated clients for the chamber node."""
 
@@ -163,8 +163,12 @@ class ChamberPldClient(CapabilityClient):
         return await self.call("set_mask_position", req)  # type: ignore[return-value]
 
     async def set_sample_position(self, req: PldPositionRequest) -> PldReply:
-        """Sample rotation to an absolute angle, 0..360 degrees."""
+        """Sample rotation to an absolute angle, 0..360 degrees, measured from the user's zero (see zero_sample)."""
         return await self.call("set_sample_position", req)  # type: ignore[return-value]
+
+    async def zero_sample(self) -> PldReply:
+        """Call the substrate's present angle 0 degrees; nothing moves. The sample has no homing, so after aligning it (chamber camera, RHEED) this makes 0 and 180 the same places on the sample for every later run, and a sequence's absolute sample angles reusable. Sets pld-service's [motion] sample_zero (saved in its config file; every sample angle shown and moved to is measured from it), as pld-gui's 'Set 0 here'. Refused while the sample moves. Needs pld-service at REA 0a3b850 or later."""
+        return await self.call("zero_sample")  # type: ignore[return-value]
 
     async def set_rheed_gun_x(self, req: PldPositionRequest) -> PldReply:
         """RHEED gun X to an absolute position, mm."""
@@ -195,23 +199,23 @@ class ChamberPldClient(CapabilityClient):
         return await self.call("reset_motors")  # type: ignore[return-value]
 
     async def bypass_home(self, req: PldBypassMoveRequest) -> PldReply:
-        """Bypass-valve stepper: run to the close switch; position 0 there. Works unhomed. Bypass ops refuse with ok=false (not homed, out of range, no board, Motor Stop latched, or moves disabled: state.bypass.motion_enabled false, the default while the mechanism is redesigned); state.bypass shows the board. Not yet run on hardware."""
+        """Bypass-valve stepper (firmware 2.7 to 2.10; positions in full steps at the valve, 10000 per turn): run to the close switch, back off it, and call that home, position 0 (250 steps above the switch; 100 on firmware 2.9). Works unhomed. Bypass ops refuse with ok=false (not homed, out of range, no board, firmware outside 2.7 to 2.10, Motor Stop latched, or moves disabled: state.bypass.motion_enabled false); state.bypass shows the board. Not yet run by pld-service on the board."""
         return await self.call("bypass_home", req)  # type: ignore[return-value]
 
     async def bypass_open_fully(self, req: PldBypassMoveRequest) -> PldReply:
-        """Bypass valve: run to the open switch (sets state.bypass.open_position). Works unhomed."""
+        """Bypass valve: run to the open switch, back off it and park at the open end (state.bypass.open_position, if homed). Works unhomed."""
         return await self.call("bypass_open_fully", req)  # type: ignore[return-value]
 
     async def bypass_move_to(self, req: PldBypassStepsRequest) -> PldReply:
-        """Bypass valve: go to an absolute position in full steps (0 = the close switch). Refused unless state.bypass.homed (lost on every board restart): bypass_home first."""
+        """Bypass valve: go to an absolute position in full steps at the valve (0 = home). Refused unless state.bypass.homed (lost on every board restart): bypass_home first."""
         return await self.call("bypass_move_to", req)  # type: ignore[return-value]
 
     async def bypass_move_by(self, req: PldBypassStepsRequest) -> PldReply:
-        """Bypass valve: move by full steps, + toward open. Works unhomed."""
+        """Bypass valve: move by full steps at the valve (10000 per turn), + toward open. Works unhomed."""
         return await self.call("bypass_move_by", req)  # type: ignore[return-value]
 
     async def bypass_set_speed(self, req: PldBypassSpeedRequest) -> PldReply:
-        """Bypass valve speed in rpm, up to state.bypass.max_rpm. The board forgets it on a restart (boots at 10 rpm); this node sets it again before its next bypass move."""
+        """Bypass valve speed in valve rpm, up to state.bypass.max_rpm (4). The board forgets it on a restart (boots at 4 rpm); this node sets it again before its next bypass move."""
         return await self.call("bypass_set_speed", req)  # type: ignore[return-value]
 
     async def bypass_release(self) -> PldReply:

@@ -115,6 +115,29 @@ class PldHandler:
         reply = await asyncio.to_thread(self.client.settings)
         return PldSettings(file=reply.file, settings=[PldSetting(**convert.to_dict(s)) for s in reply.settings])
 
+    async def zero_sample(self, req: Empty) -> PldReply:
+        """Call the substrate's present angle 0 deg; nothing moves. As pld-gui's "Set 0
+        here" (REA 0a3b850): [motion] sample_zero = the PLC's raw angle now (the angle
+        shown plus the zero in effect), on a whole step (200 per degree)."""
+        state, current = await asyncio.gather(asyncio.to_thread(self.client.state),
+                                              asyncio.to_thread(self.client.settings))
+        zero = next((s.value for s in current.settings if (s.section, s.key) == ("motion", "sample_zero")), None)
+        if zero is None:
+            return PldReply(ok=False, message="zero_sample not sent: pld-service has no [motion] sample_zero "
+                                              "(it needs REA 0a3b850 or later)")
+        shown = state.motion.sample_angle
+        if math.isnan(shown):
+            return PldReply(ok=False, message="zero_sample not sent: pld-service reports no sample angle")
+        if state.motion.axes.get("Sample") == pb.MOVING:
+            return PldReply(ok=False, message="zero_sample not sent: the substrate is moving")
+        raw = round((shown + float(zero)) % 360 * 200) / 200 % 360
+        reply = await self._operate("SetSettings", pb.SetSettingsRequest(
+            changes=[pb.Setting(section="motion", key="sample_zero", value=f"{raw:g}")]))
+        if reply.ok:
+            reply.message = (f"the substrate's {shown:g} deg is now 0 deg (sample_zero {float(zero):g} -> "
+                             f"{raw:g}); {reply.message}")
+        return reply
+
     async def recent_events(self, req: PldEventQuery) -> PldEventList:
         events = list(self.event_monitor.events)[-req.limit:]
         return PldEventList(events=[convert.event(e) for e in events])

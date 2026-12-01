@@ -191,6 +191,13 @@ What applies to both:
   substrate loaded, and records its own layers and growth records. The project is the
   recording's `project_name` (`start_storage` and `record` register it, so
   `register_project` is needed only to name one without recording).
+- **[hard]** Sample zero: the sample rotation has no homing, so its angles mean nothing
+  until 0° is set on the sample. After a new substrate is loaded, align it first (the
+  chamber camera, then RHEED), with the stage turned to where 0° should be, then
+  `chamber.pld.zero_sample`: that angle reads 0 from then on, nothing moves, and it holds
+  across restarts. A sequence's sample angles (e.g. 0 and 180) are absolute, so they land
+  on the same places of the sample only after this. Re-zero only for a new substrate or
+  when a person asks.
 - **[thumb]** Anneal and cool down in O2 for oxides.
 
 ### Snapshots

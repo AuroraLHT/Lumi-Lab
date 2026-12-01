@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import io
 import logging
+import time
 from pathlib import Path
 
 from lumi.base.camera.fiducials import FiducialStatsConfig, FiducialStatsWorker, FiducialStore
@@ -291,16 +292,42 @@ class PldSceneSource:
     a pld-service twin: the overlay reads `Substrate` and `Mask1` off `snapshot()`, as
     it does off the simulator's ChamberModel. Without it the twin's sim camera showed a
     still image, so nothing on it moved with the mask and auto_align_center_mask could
-    find no slit (HZO twin dry run, 2026-11-20)."""
+    find no slit (HZO twin dry run, 2026-11-20).
 
-    def __init__(self, state_monitor) -> None:
+    The sample is drawn at the raw angle, the one shown plus [motion] sample_zero: setting
+    a zero moves nothing in the chamber, so it must not turn the picture either. The zero
+    is read from the service's settings at most every `ZERO_EVERY_S`, so a "Set 0 here"
+    from pld-gui shows within that."""
+
+    ZERO_EVERY_S = 2.0
+
+    def __init__(self, state_monitor, client=None) -> None:
         self.state_monitor = state_monitor
+        self.client = client
+        self._zero = 0.0
+        self._zero_read = float("-inf")
+
+    def _sample_zero(self) -> float:
+        now = time.monotonic()
+        if self.client is not None and now - self._zero_read >= self.ZERO_EVERY_S:
+            self._zero_read = now
+            try:
+                reply = self.client.settings(timeout=1.0)
+                self._zero = next((float(s.value) for s in reply.settings
+                                   if (s.section, s.key) == ("motion", "sample_zero")), 0.0)
+            except Exception:  # unreachable for now: keep the last zero
+                pass
+        return self._zero
 
     def snapshot(self) -> dict:
         from lumi.pascal.pld.columns import values_from_state  # no grpc in columns
 
         latest = self.state_monitor.latest
-        return values_from_state(latest) if latest is not None else {}
+        if latest is None:
+            return {}
+        values = values_from_state(latest)
+        values["Substrate"] = (values["Substrate"] + self._sample_zero()) % 360
+        return values
 
 
 def build_camera(src: str, model: ChamberModel | None = None, kind: str | None = None):

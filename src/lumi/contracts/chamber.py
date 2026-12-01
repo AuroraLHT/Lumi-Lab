@@ -195,8 +195,17 @@ PLD = Capability(
                 timeout_s=_MOVE_S),
         _pld_op("set_mask_position", PldPositionRequest, "Mask1 to an absolute position, mm.",
                 timeout_s=_MOVE_S),
-        _pld_op("set_sample_position", PldPositionRequest, "Sample rotation to an absolute angle, 0..360 degrees.",
+        _pld_op("set_sample_position", PldPositionRequest,
+                "Sample rotation to an absolute angle, 0..360 degrees, measured from the user's zero "
+                "(see zero_sample).",
                 timeout_s=_MOVE_S),
+        _pld_op("zero_sample", Empty,
+                "Call the substrate's present angle 0 degrees; nothing moves. The sample has no "
+                "homing, so after aligning it (chamber camera, RHEED) this makes 0 and 180 the same "
+                "places on the sample for every later run, and a sequence's absolute sample angles "
+                "reusable. Sets pld-service's [motion] sample_zero (saved in its config file; every "
+                "sample angle shown and moved to is measured from it), as pld-gui's 'Set 0 here'. "
+                "Refused while the sample moves. Needs pld-service at REA 0a3b850 or later."),
         _pld_op("set_rheed_gun_x", PldPositionRequest, "RHEED gun X to an absolute position, mm.",
                 timeout_s=_MOVE_S),
         _pld_op("home_axis", PldAxisRequest, "Home TG, Mask1 or RHEED gun X.", timeout_s=_MOVE_S),
@@ -214,23 +223,28 @@ PLD = Capability(
                 "moving have lost their home reference (state.motion.homing_needed): home_axis "
                 "them before relying on their position. Not stopped: ok, nothing sent."),
         _pld_op("bypass_home", PldBypassMoveRequest,
-                "Bypass-valve stepper: run to the close switch; position 0 there. Works unhomed. "
-                "Bypass ops refuse with ok=false (not homed, out of range, no board, Motor Stop "
-                "latched, or moves disabled: state.bypass.motion_enabled false, the default while the "
-                "mechanism is redesigned); state.bypass shows the board. Not yet run on hardware.",
+                "Bypass-valve stepper (firmware 2.7 to 2.10; positions in full steps at the valve, "
+                "10000 per turn): run to the close switch, back off it, and call that home, position "
+                "0 (250 steps above the switch; 100 on firmware 2.9). Works unhomed. Bypass ops "
+                "refuse with ok=false (not homed, out of range, no board, firmware outside 2.7 to "
+                "2.10, Motor Stop latched, or moves "
+                "disabled: state.bypass.motion_enabled false); state.bypass shows the board. Not yet "
+                "run by pld-service on the board.",
                 timeout_s=_MOVE_S),
         _pld_op("bypass_open_fully", PldBypassMoveRequest,
-                "Bypass valve: run to the open switch (sets state.bypass.open_position). Works unhomed.",
+                "Bypass valve: run to the open switch, back off it and park at the open end "
+                "(state.bypass.open_position, if homed). Works unhomed.",
                 timeout_s=_MOVE_S),
         _pld_op("bypass_move_to", PldBypassStepsRequest,
-                "Bypass valve: go to an absolute position in full steps (0 = the close switch). "
+                "Bypass valve: go to an absolute position in full steps at the valve (0 = home). "
                 "Refused unless state.bypass.homed (lost on every board restart): bypass_home first.",
                 timeout_s=_MOVE_S),
         _pld_op("bypass_move_by", PldBypassStepsRequest,
-                "Bypass valve: move by full steps, + toward open. Works unhomed.", timeout_s=_MOVE_S),
+                "Bypass valve: move by full steps at the valve (10000 per turn), + toward open. "
+                "Works unhomed.", timeout_s=_MOVE_S),
         _pld_op("bypass_set_speed", PldBypassSpeedRequest,
-                "Bypass valve speed in rpm, up to state.bypass.max_rpm. The board forgets it on a "
-                "restart (boots at 10 rpm); this node sets it again before its next bypass move."),
+                "Bypass valve speed in valve rpm, up to state.bypass.max_rpm (4). The board forgets "
+                "it on a restart (boots at 4 rpm); this node sets it again before its next bypass move."),
         _pld_op("bypass_release", Empty,
                 "Bypass valve: stop at once and power the coils off (the board also does so 1 s "
                 "after every move: there is no holding torque)."),

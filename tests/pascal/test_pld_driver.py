@@ -575,3 +575,54 @@ def test_session_valves_locked_maps_through():
     assert not convert.chamber_state(pb.ChamberState()).session.valves_locked
     state = convert.chamber_state(pb.ChamberState(session=pb.Session(plc_session=True, valves_locked=True)))
     assert state.session.valves_locked and state.session.plc_session and not state.session.watchdog
+
+
+async def test_zero_sample_calls_the_present_angle_zero_and_moves_nothing(driver):
+    """REA 0a3b850: after aligning the substrate the agent sets 0 there, so a sequence's
+    0 and 180 deg land on the same places of the sample every run."""
+    handler, model, service = driver
+    assert (await handler.set_sample_position(PldPositionRequest(position=37.5, wait=True))).ok
+    reply = await handler.zero_sample(Empty())
+    assert reply.ok, reply.message
+    assert service.servicer.sample_zero == 37.5 and "37.5 deg is now 0" in reply.message
+    assert model.sample_rot.position == pytest.approx(37.5)  # nothing moved
+    state = await handler.chamber_state(Empty())
+    assert state.motion.sample_angle == pytest.approx(0.0)
+    # Goals are from the zero now; a second zero adds to the first, on a whole step.
+    assert (await handler.set_sample_position(PldPositionRequest(position=180.0, wait=True))).ok
+    assert model.sample_rot.position == pytest.approx(217.5)
+    assert (await handler.set_sample_position(PldPositionRequest(position=10.001, wait=True))).ok
+    assert (await handler.zero_sample(Empty())).ok
+    assert service.servicer.sample_zero == pytest.approx(47.5)  # 47.501 on a 0.005 deg step
+
+
+async def test_zero_sample_wraps_past_a_turn(driver):
+    handler, model, service = driver
+    service.servicer.sample_zero = 350.0
+    assert (await handler.set_sample_position(PldPositionRequest(position=20.0, wait=True))).ok
+    assert model.sample_rot.position == pytest.approx(10.0)
+    assert (await handler.zero_sample(Empty())).ok
+    assert service.servicer.sample_zero == pytest.approx(10.0)
+
+
+async def test_zero_sample_is_refused_by_a_service_without_sample_zero(driver, monkeypatch):
+    handler, _, service = driver
+    names_only = pb.SettingsReply(settings=[pb.Setting(section="target_names", key="A", value="SRO")])
+    monkeypatch.setattr(handler.client, "settings", lambda timeout=5.0: names_only)
+    reply = await handler.zero_sample(Empty())
+    assert not reply.ok and "0a3b850" in reply.message
+    assert service.servicer.sample_zero == 0.0
+
+
+async def test_the_twin_camera_draws_the_sample_at_its_raw_angle(driver):
+    from lumi.pascal.hardware import PldSceneSource
+
+    handler, _, service = driver
+    assert (await handler.set_sample_position(PldPositionRequest(position=90.0, wait=True))).ok
+    scene = PldSceneSource(handler.state_monitor, handler.client)
+    await _state_where(handler, lambda s: abs(s.motion.sample_angle - 90.0) < 1e-6)
+    before = scene.snapshot()["Substrate"]
+    assert (await handler.zero_sample(Empty())).ok
+    await _state_where(handler, lambda s: abs(s.motion.sample_angle) < 1e-6)
+    scene._zero_read = float("-inf")  # past ZERO_EVERY_S
+    assert scene.snapshot()["Substrate"] == pytest.approx(before) == pytest.approx(90.0)
