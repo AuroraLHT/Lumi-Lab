@@ -215,6 +215,22 @@ class RunTracker:
         self.layer: dict | None = None
         #: Fires with the shutter in front, by target, until a layer on it opens: (pulses, Hz).
         self.preablated: dict[str, tuple[int, float]] = {}
+        #: When each fire step last started, by step number (this host's clock).
+        self.fire_started: dict[int, float] = {}
+
+    def started(self, step: int, at: float) -> dict | None:
+        """A step started at `at`. Returns the open layer if this step ends it: a fire
+        on another material with the shutter away. Closed here rather than when that
+        fire ends, so a layer shows as soon as it is over, not a fire later."""
+        spec = self.steps[step - 1] if 1 <= step <= len(self.steps) else {}
+        if "fire_laser" not in spec:
+            return None
+        self.fire_started[step] = at
+        if (self.layer is not None and self.shutter_away
+                and self.target not in ("Clear", self.layer["target_id"])):
+            closed, self.layer = self.layer, None
+            return closed
+        return None
 
     def ended(self, step: int, ok: bool, message: str, detail: dict) -> tuple[dict, dict | None]:
         """One step ended. Returns what it did (for the journal) and the layer it
@@ -258,6 +274,7 @@ class RunTracker:
         if self.layer is None:
             self.layer = {"target_id": self.target, "num_pulse": 0, "laser_repetition_rate": rate,
                           "meter_mj": self.meter_mj, "first_step": step, "new": True,
+                          "started_at": self.fire_started.get(step),
                           "preablation": self.preablated.pop(self.target, None)}
         else:
             self.layer["new"] = False

@@ -277,7 +277,7 @@ def _laser_settings(excimer) -> LaserSettings:
 
 
 #: pld-service's per-step 'sequence' events (REA 38ca32e).
-_SEQUENCE_STEP_STARTED = re.compile(r"^step \d+ of \d+")
+_SEQUENCE_STEP_STARTED = re.compile(r"^step (?P<step>\d+) of \d+")
 _SEQUENCE_STEP_ENDED = re.compile(r"^step (?P<step>\d+)(?: \(loop (?P<loops>[^)]*)\))? (?P<outcome>done|FAILED)\b")
 
 
@@ -1829,11 +1829,11 @@ class ExperimentHandler:
         paused_at: dict | None = None
 
         async def journal(kind: str, params: dict, *, ok: bool = True, result: dict | None = None,
-                          error: str | None = None) -> None:
+                          error: str | None = None, started_at: float | None = None) -> None:
             if self.journal is None:
                 return
             step_id = await self.journal.begin(kind, params=params, actor=current_actor.get(),
-                                               source="experiment.driver")
+                                               source="experiment.driver", started_at=started_at)
             await self.journal.end(step_id, ok=ok, result=result or {}, error=error)
 
         async def where() -> dict:
@@ -1853,7 +1853,9 @@ class ExperimentHandler:
                 "version": ref["version"], "target_id": layer["target_id"],
                 "target_material": layer["target_material"], "num_pulse": layer["num_pulse"],
                 "laser_repetition_rate": layer["laser_repetition_rate"], "meter_mj": layer.get("meter_mj"),
-                "is_dryrun": False}, result={"experiment_id": experiment_id})
+                "is_dryrun": False}, result={"experiment_id": experiment_id},
+                # When its first fire started, not now: the sample's layer list is in this order.
+                started_at=layer.get("started_at"))
             run.layers.append(SequenceLayer(
                 target_id=layer["target_id"], target_material=layer["target_material"],
                 num_pulse=layer["num_pulse"], laser_repetition_rate=layer["laser_repetition_rate"],
@@ -1887,7 +1889,10 @@ class ExperimentHandler:
             # (loop 1/2) done: ..." or "... FAILED: ..." as it ends; and "pause asked by",
             # "paused before ...", "resumed by", "sequence finished: ...".
             nonlocal journaled
-            if _SEQUENCE_STEP_STARTED.match(event.message):
+            started = _SEQUENCE_STEP_STARTED.match(event.message)
+            if started:
+                step = int(event.detail.get("step") or started["step"])
+                await close_layer(tracker.started(step, time.time()))
                 return
             ended = _SEQUENCE_STEP_ENDED.match(event.message)
             params = {"run_id": run.run_id, "sequence": run.name, "version": run.version,
