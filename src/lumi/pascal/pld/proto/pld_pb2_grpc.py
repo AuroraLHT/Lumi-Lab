@@ -828,29 +828,34 @@ class ChamberServicer:
         raise NotImplementedError('Method not implemented!')
 
     def BypassHome(self, request, context):
-        """---- bypass-valve stepper (Arduino board, firmware 2.1; docs/bypass-valve.md; 2026-11-17) ---
-        Its own link and thread, like the laser. Positions are full steps, + toward open, 0 = the close
-        switch once homed. Every operation but BypassStop needs control. `wait`: reply when the move ends
-        (EVT DONE / STOPPED / FAULT), else as soon as the board accepts it. Not yet run on hardware.
+        """---- bypass-valve stepper (Arduino board, firmware 2.7; docs/bypass-valve.md) ---------------
+        Turns the VAT angle valve in MV11's line (1:50 gearbox). Its own link and thread, like the laser.
+        Positions, steps and speeds are at the valve: full steps, 10000 per valve turn, + toward open;
+        0 = the parking spot 250 steps (9 deg) above the close switch once homed; at most 4 valve rpm.
+        Moves are refused unless the board reports firmware 2.7 (2.1 counted motor steps). Every
+        operation but BypassStop needs control. `wait`: reply when the move ends (EVT DONE / STOPPED /
+        FAULT), else as soon as the board accepts it. 2.7 tested on the board by the user (2026-11-30);
+        the service not yet run on it.
         Refusals (not homed, out of range, rpm above max_rpm, no board, read-only, busy) are ok=false
         replies; FAILED_PRECONDITION / PERMISSION_DENIED only for control (and a running sequence).
         Every move end is a WatchEvents event, kind "bypass" ("error" for EVT FAULT), device "bypass".
-        Homing: only MoveTo needs it; Home, OpenFully and MoveBy work unhomed. A waited MoveTo is ok
-        when it ends with EVT DONE, or STOPPED by the switch at its target (0 / the open switch).
+        Homing: only MoveTo needs it; Home, OpenFully and MoveBy work unhomed. A move that presses a
+        switch backs off it (release + 250 steps) before its end line. A waited MoveTo is ok when it ends
+        with EVT DONE, or STOPPED by the switch at its target (0 / the open end).
         Motor Stop (from StopMotors, PLD Controller or the PLC) also stops it (MX); from the moment
         StopMotors is called (not only once the latch shows), Home, OpenFully, MoveTo and MoveBy are refused
         (ok=false, "ResetMotors first") while motors_stopped. A stop keeps the position (the board
         settles to a full step and keeps counting), so it does not appear in homing_needed.
         Reserved: once pressure control drives the bypass, manual Bypass* moves will be refused
         (ok=false, saying so) while it runs; BypassStop always works.
-        MC: run to the close switch, pos = 0
+        MC: to the close switch, back off: pos = 0
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def BypassOpenFully(self, request, context):
-        """MO: run to the open switch (no homing needed)
+        """MO: to the open switch, back off: open_position (if homed)
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -871,7 +876,7 @@ class ChamberServicer:
         raise NotImplementedError('Method not implemented!')
 
     def BypassSetSpeed(self, request, context):
-        """value = rpm, up to [bypass] max_rpm. Not kept across a board reset: it boots at 10 rpm; the
+        """value = valve rpm, up to [bypass] max_rpm (4). Not kept across a board reset: it boots at 4 rpm; the
         service does not re-send it, but reads the new speed into `rpm` at once and says so in the
         restart event (kind "bypass").
         """

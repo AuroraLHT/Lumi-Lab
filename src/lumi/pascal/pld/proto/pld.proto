@@ -1,6 +1,6 @@
 // VENDORED from the REA repo on the PLD PC (ENMAWDREN033081), control/proto/pld.proto,
-// branch decode-program at 98146c6 (pressure control first, then the setpoint; identical apart
-// from line endings). That file is the source of truth: when pld-service changes, copy it over this one (keeping this
+// branch decode-program at 5cf0270 (bypass valve motor firmware 2.7; comments only since 98146c6;
+// identical apart from line endings). That file is the source of truth: when pld-service changes, copy it over this one (keeping this
 // header) and run scripts/gen_pld_stubs.sh.
 //
 // PLD control service: the local gRPC interface (127.0.0.1 only).
@@ -190,26 +190,31 @@ service Chamber {
   // Ramped all off: HV to 0 and off, filament to its floor and off, then focus, X and Y off. Any client.
   rpc RheedAllOffGentle(Empty) returns (OperationReply);
 
-  // ---- bypass-valve stepper (Arduino board, firmware 2.1; docs/bypass-valve.md; 2026-11-17) ---
-  // Its own link and thread, like the laser. Positions are full steps, + toward open, 0 = the close
-  // switch once homed. Every operation but BypassStop needs control. `wait`: reply when the move ends
-  // (EVT DONE / STOPPED / FAULT), else as soon as the board accepts it. Not yet run on hardware.
+  // ---- bypass-valve stepper (Arduino board, firmware 2.7; docs/bypass-valve.md) ---------------
+  // Turns the VAT angle valve in MV11's line (1:50 gearbox). Its own link and thread, like the laser.
+  // Positions, steps and speeds are at the valve: full steps, 10000 per valve turn, + toward open;
+  // 0 = the parking spot 250 steps (9 deg) above the close switch once homed; at most 4 valve rpm.
+  // Moves are refused unless the board reports firmware 2.7 (2.1 counted motor steps). Every
+  // operation but BypassStop needs control. `wait`: reply when the move ends (EVT DONE / STOPPED /
+  // FAULT), else as soon as the board accepts it. 2.7 tested on the board by the user (2026-11-30);
+  // the service not yet run on it.
   // Refusals (not homed, out of range, rpm above max_rpm, no board, read-only, busy) are ok=false
   // replies; FAILED_PRECONDITION / PERMISSION_DENIED only for control (and a running sequence).
   // Every move end is a WatchEvents event, kind "bypass" ("error" for EVT FAULT), device "bypass".
-  // Homing: only MoveTo needs it; Home, OpenFully and MoveBy work unhomed. A waited MoveTo is ok
-  // when it ends with EVT DONE, or STOPPED by the switch at its target (0 / the open switch).
+  // Homing: only MoveTo needs it; Home, OpenFully and MoveBy work unhomed. A move that presses a
+  // switch backs off it (release + 250 steps) before its end line. A waited MoveTo is ok when it ends
+  // with EVT DONE, or STOPPED by the switch at its target (0 / the open end).
   // Motor Stop (from StopMotors, PLD Controller or the PLC) also stops it (MX); from the moment
   // StopMotors is called (not only once the latch shows), Home, OpenFully, MoveTo and MoveBy are refused
   // (ok=false, "ResetMotors first") while motors_stopped. A stop keeps the position (the board
   // settles to a full step and keeps counting), so it does not appear in homing_needed.
   // Reserved: once pressure control drives the bypass, manual Bypass* moves will be refused
   // (ok=false, saying so) while it runs; BypassStop always works.
-  rpc BypassHome(BypassRequest) returns (OperationReply);  // MC: run to the close switch, pos = 0
-  rpc BypassOpenFully(BypassRequest) returns (OperationReply);  // MO: run to the open switch (no homing needed)
+  rpc BypassHome(BypassRequest) returns (OperationReply);  // MC: to the close switch, back off: pos = 0
+  rpc BypassOpenFully(BypassRequest) returns (OperationReply);  // MO: to the open switch, back off: open_position (if homed)
   rpc BypassMoveTo(BypassRequest) returns (OperationReply);  // value = position; needs homing first
   rpc BypassMoveBy(BypassRequest) returns (OperationReply);  // value = steps (+ open, - close); no homing needed
-  // value = rpm, up to [bypass] max_rpm. Not kept across a board reset: it boots at 10 rpm; the
+  // value = valve rpm, up to [bypass] max_rpm (4). Not kept across a board reset: it boots at 4 rpm; the
   // service does not re-send it, but reads the new speed into `rpm` at once and says so in the
   // restart event (kind "bypass").
   rpc BypassSetSpeed(BypassRequest) returns (OperationReply);
@@ -354,8 +359,8 @@ message SequenceStatus {
 }
 
 message BypassRequest {
-  // MoveTo: absolute position, full steps (0 = close switch). MoveBy: relative full steps, + toward
-  // open. SetSpeed: rpm. Home / OpenFully: unused.
+  // MoveTo: absolute position, full steps (0 = home; 10000 per valve turn). MoveBy: relative full
+  // steps, + toward open. SetSpeed: valve rpm. Home / OpenFully: unused.
   double value = 1;
   bool wait = 2;
 }
@@ -366,28 +371,29 @@ message BypassValve {
   bool connected = 2;  // the board answered the last poll
   string port = 3;
   string firmware = 4;  // from EVT READY or *IDN?
-  string state = 5;  // IDLE, MOVE, SEEK_OPEN, SEEK_CLOSE, SETTLE
-  double position = 6;  // full steps, + toward open
-  // 0 = the close switch. false after a board reset (opening the port resets an UNO) or a lost
+  string state = 5;  // IDLE, MOVE, SEEK_OPEN, BACKOFF_OPEN, SEEK_CLOSE, BACKOFF_CLOSE, SETTLE
+  double position = 6;  // full steps at the valve (10000 per turn), + toward open
+  // 0 = home (250 steps above the close switch). false after a board reset (opening the port resets an UNO) or a lost
   // link: position is NaN until the next poll, then counts from the board's power-on; MoveTo refused.
   bool homed = 7;
-  double open_position = 8;  // where the open switch was last hit; NaN: not known
-  bool close_switch = 9;
+  double open_position = 8;  // the open end (where MO parked, homed); NaN: not known
+  bool close_switch = 9;  // pressed (the firmware's filtered close_limit / open_limit)
   bool open_switch = 10;
   bool energized = 11;  // coils powered (holding); the board releases them 1 s after a move
-  double rpm = 12;
+  double rpm = 12;  // valve rpm
   // The last move's end line as the board sent it; "" = none yet. One of:
   //   "EVT DONE pos=<p>"
   //   "EVT STOPPED reason=<close_endstop|open_endstop|user|release> pos=<p>"
-  //   "EVT FAULT code=<5|6> reason=<endstop_not_found|no_motor_shield> pos=<p>"
+  //   "EVT FAULT code=<5|6|7> reason=<endstop_not_found|open_switch_not_released|
+  //                                    close_switch_not_released|no_motor_shield|endstop_conflict> pos=<p>"
   string last_end = 13;
   uint32 moves_ended = 14;  // counts the end lines (a waiting client watches it)
   string error = 15;  // the last link or board error, "" = none
   double max_rpm = 16;  // [bypass] caps
   double max_steps = 17;
   double open_fraction = 18;  // position / open_position; NaN unless homed and both known
-  // [bypass] motion = 1. false (the default while the mechanism is redesigned, 2026-11-19): Home,
-  // OpenFully, MoveTo and MoveBy are refused (ok=false); Stop, Release and SetSpeed still work.
+  // [bypass] motion = 1 (the default again since 2026-11-30). false: Home, OpenFully, MoveTo and
+  // MoveBy are refused (ok=false); Stop, Release and SetSpeed still work.
   bool motion_enabled = 19;
 }
 
