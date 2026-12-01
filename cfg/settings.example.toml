@@ -428,14 +428,22 @@ exposure_time = 3000 # in units of μs
 gain = 200 # ranges from 0 to 240
 gamma = 1.0 # ranges from 0 to 3.99
 
-is_base_oscillation = true
+# No slow brightness waves: they drifted the marker's reading through a mask scan
+# and moved auto_align_center_mask's centre by ~0.3 mm run to run (twin, 2026-11-30).
+is_base_oscillation = false
 base_oscillation_frequency = 0.1
 base_oscillation_amplitude = 5
-is_feature_oscillation = true
+is_feature_oscillation = false
 feature_bbox = [100, 100, 340, 240]
 feature_oscillation_frequency = 0.03
 feature_oscillation_amplitude = 20
 max_intensity = 255
+# Camera noise on every frame instead, so a live (not frozen) feed shows: read noise
+# (rms counts), shot noise (variance = noise_shot x signal) and a flicker (relative
+# rms of the frame). 0 everywhere = bit-identical frames.
+noise_read = 3
+noise_shot = 1
+noise_flicker = 0.005
 
 # `--src sim`'s camera overlay: the sample rotating with `Substrate`, and a dark mask
 # with a narrow slit sliding over it with `Mask1`. Tuned against the bundled YSZ.bmp
