@@ -334,6 +334,11 @@ class ChamberStub:
                 request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
                 response_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
                 _registered_method=True)
+        self.BypassJog = channel.unary_unary(
+                '/pld.v1.Chamber/BypassJog',
+                request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
+                response_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+                _registered_method=True)
         self.BypassSetSpeed = channel.unary_unary(
                 '/pld.v1.Chamber/BypassSetSpeed',
                 request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
@@ -831,8 +836,10 @@ class ChamberServicer:
         """---- bypass-valve stepper (Arduino board, firmware 2.7; docs/bypass-valve.md) ---------------
         Turns the VAT angle valve in MV11's line (1:50 gearbox). Its own link and thread, like the laser.
         Positions, steps and speeds are at the valve: full steps, 10000 per valve turn, + toward open;
-        0 = the parking spot 250 steps (9 deg) above the close switch once homed; at most 4 valve rpm.
-        Moves are refused unless the board reports firmware 2.7 (2.1 counted motor steps). Every
+        0 = the parking spot past the close switch once homed (250 steps = 9 deg on 2.7/2.8, 100 steps =
+        3.6 deg on 2.9); at most 4 valve rpm.
+        Moves are refused unless the board reports firmware 2.7 to 2.10 (major.minor compared as numbers;
+        2.1 counted motor steps). Every
         operation but BypassStop needs control. `wait`: reply when the move ends (EVT DONE / STOPPED /
         FAULT), else as soon as the board accepts it. 2.7 tested on the board by the user (2026-11-30);
         the service not yet run on it.
@@ -840,7 +847,7 @@ class ChamberServicer:
         replies; FAILED_PRECONDITION / PERMISSION_DENIED only for control (and a running sequence).
         Every move end is a WatchEvents event, kind "bypass" ("error" for EVT FAULT), device "bypass".
         Homing: only MoveTo needs it; Home, OpenFully and MoveBy work unhomed. A move that presses a
-        switch backs off it (release + 250 steps) before its end line. A waited MoveTo is ok when it ends
+        switch backs off it (release + 250 steps; 2.9: edge found slowly, + 100 steps) before its end line. A waited MoveTo is ok when it ends
         with EVT DONE, or STOPPED by the switch at its target (0 / the open end).
         Motor Stop (from StopMotors, PLD Controller or the PLC) also stops it (MX); from the moment
         StopMotors is called (not only once the latch shows), Home, OpenFully, MoveTo and MoveBy are refused
@@ -870,6 +877,16 @@ class ChamberServicer:
 
     def BypassMoveBy(self, request, context):
         """value = steps (+ open, - close); no homing needed
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def BypassJog(self, request, context):
+        """Maintenance (user, 2026-12-01: to move around near the switches): MJ, firmware 2.8 and later. value =
+        valve degrees, + toward open, 0 < |value| <= 45. IGNORES BOTH SWITCHES (no stop, no back-off, no
+        ERR 7 check) and clears homed and open_position on the board: BypassHome afterwards. Needs control;
+        refused while moving or while the motors are stopped. A waited jog is ok on EVT DONE.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -1255,6 +1272,11 @@ def add_ChamberServicer_to_server(servicer, server):
             ),
             'BypassMoveBy': grpc.unary_unary_rpc_method_handler(
                     servicer.BypassMoveBy,
+                    request_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.FromString,
+                    response_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.SerializeToString,
+            ),
+            'BypassJog': grpc.unary_unary_rpc_method_handler(
+                    servicer.BypassJog,
                     request_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.FromString,
                     response_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.SerializeToString,
             ),
@@ -2922,6 +2944,33 @@ class Chamber:
             request,
             target,
             '/pld.v1.Chamber/BypassMoveBy',
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BypassJog(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/pld.v1.Chamber/BypassJog',
             lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
             lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
             options,
