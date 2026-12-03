@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 
 import pytest
 import pytest_asyncio
@@ -188,6 +189,54 @@ async def test_an_unapproved_version_does_not_run(seq):
     assert "run_sequence" not in [op for op, _ in client.calls]
 
 
+async def test_a_run_expecting_a_material_the_slot_does_not_hold_is_refused(seq):
+    # REA-Chamber, 2026-11-23: a combi script for TbFeO3 on B and SmFeO3 on E; E holds
+    # SrRuO3 now. The step says what it expects, and the run is refused before anything moves.
+    handler, client = seq
+    client.target_names = {"B": "TbFeO3", "E": "SrRuO3"}
+    handler.manager.target_mapper.update({"B": "TG2name", "E": "TG5name"})
+    steps = [{"select_target": {"target": "B", "wait": True}, "expect_material": "TbFeO3"},
+             {"fire_laser": {"pulses": 10, "rate_hz": 5, "wait": True}},
+             {"select_target": {"target": "E", "wait": True}, "expect_material": "SmFeO3"},
+             {"fire_laser": {"pulses": 10, "rate_hz": 5, "wait": True}}]
+    await save(handler, steps, name="combi")
+    await handler.approve_sequence(SequenceRef(name="combi", version=1))
+    with pytest.raises(ValueError, match=r"step 3: slot E holds 'SrRuO3', not 'SmFeO3'"):
+        await handler.run_sequence(RunSequence(name="combi", version=1, no_sample=True))
+    assert "run_sequence" not in [op for op, _ in client.calls]
+
+    steps[2]["expect_material"] = "srruo3"
+    await save(handler, steps, name="combi")
+    await handler.approve_sequence(SequenceRef(name="combi", version=2))
+    client.script = [(finished("combi v2", 4, 4), [])]
+    await handler.run_sequence(RunSequence(name="combi", version=2, no_sample=True))
+    assert (await wait_task(handler))["ok"]
+    sent = next(req for op, req in client.calls if op == "run_sequence")
+    assert all("expect_material" not in step for step in sent["steps"])  # Lumi's key, not the service's
+
+
+@pytest.mark.parametrize("ramp, refused", [(10.0, None), (20.0, "20 °C/min"), (0.0, r"0 \(a jump\)")])
+async def test_a_temperature_step_faster_than_the_substrates_limit_is_refused(seq, ramp, refused):
+    # The driver's ramp limit holds inside a sequence too; with no substrate, 10 °C/min.
+    handler, client = seq
+    await save(handler, [{"temperature": {"celsius": 500, "ramp_c_per_min": ramp, "wait": True}}], name="heat")
+    await handler.approve_sequence(SequenceRef(name="heat", version=1))
+    run = handler.run_sequence(RunSequence(name="heat", version=1, no_sample=True))
+    if refused is None:
+        client.script = [(finished("heat v1", 1, 1), [])]
+        await run
+        assert (await wait_task(handler))["ok"]
+        return
+    with pytest.raises(ValueError, match=f"step 1: temperature ramp {refused} is over the 10 °C/min limit"):
+        await run
+    assert "run_sequence" not in [op for op, _ in client.calls]
+
+
+def test_expect_material_belongs_beside_a_select_target():
+    with pytest.raises(ValueError, match="expect_material is a material name, beside a select_target"):
+        seqlib.check([{"wait_s": 1, "expect_material": "SrRuO3"}])
+
+
 async def test_a_run_is_followed_to_the_end_and_journaled(seq):
     handler, client = seq
     info = await save(handler)
@@ -334,7 +383,7 @@ async def test_pause_and_resume_go_to_pld_service(seq):
 async def loaded(seq):
     """A project and a single-position substrate loaded; slots A = SRO, B = STO."""
     handler, client = seq
-    handler.sources["chamber_config"].tg_values.update({"TG1name": "SRO", "TG2name": "STO"})
+    client.target_names = {"A": "SRO", "B": "STO"}  # pld-service's target_names
     handler.manager.target_mapper["B"] = "TG2name"
     await handler.register_project(RegisterProject(project_name="superlattice"))
     await handler.register_substrate(RegisterSubstrate(
@@ -435,6 +484,19 @@ async def test_a_run_needs_a_substrate_and_project_unless_rehearsed(seq):
         await handler.run_sequence(RunSequence(name="wedge", version=1))
 
 
+async def test_a_recorded_run_takes_its_project_from_the_recording(seq):
+    handler, client = seq
+    await save(handler)
+    await handler.approve_sequence(SequenceRef(name="wedge", version=1))
+    await handler.register_substrate(RegisterSubstrate(materials="SrTiO3", orientation="(001)", width=5,
+                                                       positions=[0.0], substrate_name="S1"))
+    client.script = [(finished("wedge v1", 1, 1), [])]
+    await handler.run_sequence(RunSequence(name="wedge", version=1,
+                                           record=SequenceRecording(project_name="wedges")))
+    assert (await wait_task(handler))["ok"]
+    assert handler.manager.project_name == "wedges" and handler.manager.project_id is not None
+
+
 async def test_a_move_during_a_pause_is_journaled(loaded):
     handler, client = loaded
     journaled = []
@@ -519,7 +581,7 @@ async def test_a_second_run_is_refused_and_leaves_the_first_ones_status(seq):
     client.hold = True
     await handler.run_sequence(RunSequence(name="wedge", version=1, no_sample=True))
     first = handler.readout().sequence.run_id
-    with pytest.raises(RuntimeError, match="still moving"):
+    with pytest.raises(RuntimeError, match="run_sequence .* is still running"):
         await handler.run_sequence(RunSequence(name="wedge", version=1, no_sample=True))
     assert handler.readout().sequence.run_id == first
     await handler.stop_deposition(StopDeposition(reason="test"))
@@ -555,3 +617,75 @@ def test_fires_are_capped_at_20_hz():
         PldFireRequest(pulses=1, rate_hz=20.5)
     with pytest.raises(ValidationError):
         PerformDeposition(num_pulse=1, laser_repetition_rate=50, target_id="A")
+
+
+def test_the_tracker_closes_a_layer_when_a_fire_on_another_material_starts():
+    """HZO dry run: a layer was closed only when the next material's fire ended, so
+    the run's layer list trailed by a fire; and its started_at was when it was saved."""
+    steps = [{"fire_laser": {"pulses": 100, "rate_hz": 5, "wait": True}},
+             {"fire_laser": {"pulses": 20, "rate_hz": 5, "wait": True}},
+             {"select_target": {"target": "B"}},
+             {"fire_laser": {"pulses": 30, "rate_hz": 5, "wait": True}}]
+    tracker = seqlib.RunTracker(steps, target="A", shutter_away=True)
+    assert tracker.started(1, 10.0) is None
+    tracker.ended(1, True, "fired 100 of 100", {})
+    assert tracker.started(2, 40.0) is None  # same material: merges
+    tracker.ended(2, True, "fired 20 of 20", {})
+    assert tracker.started(3, 50.0) is None  # not a fire
+    tracker.ended(3, True, "", {})
+    closed = tracker.started(4, 60.0)
+    assert closed["target_id"] == "A" and closed["num_pulse"] == 120 and closed["started_at"] == 10.0
+    assert tracker.ended(4, True, "fired 30 of 30", {})[1] is None  # already closed
+    assert tracker.finish()["started_at"] == 60.0
+
+
+def test_the_tracker_keeps_a_layer_open_across_a_fire_that_deposits_nothing():
+    steps = [{"fire_laser": {"pulses": 100, "rate_hz": 5, "wait": True}},
+             {"select_target": {"target": "Clear"}},
+             {"fire_laser": {"pulses": 10, "rate_hz": 5, "wait": True}},
+             {"select_target": {"target": "B"}}, {"sample_shutter": {"in_front": True}},
+             {"fire_laser": {"pulses": 10, "rate_hz": 5, "wait": True}}]
+    tracker = seqlib.RunTracker(steps, target="A", shutter_away=True)
+    for step in range(1, 7):
+        assert tracker.started(step, float(step)) is None  # at Clear, then a pre-ablation
+        tracker.ended(step, True, "fired 10 of 10" if step > 1 else "fired 100 of 100", {})
+    assert tracker.finish()["num_pulse"] == 100
+
+
+def started(t, k, n=11, loops=""):
+    at = f" (loop {loops})" if loops else ""
+    return PldEvent(time=t, kind="sequence", message=f"step {k} of {n}{at}: ...", detail={"step": str(k)})
+
+
+async def test_a_superlattice_with_step_starts_keeps_its_layers_in_fire_order(loaded, monkeypatch):
+    import itertools
+    import time as real_time
+
+    from lumi.contracts.payloads.experiment import SampleId
+    from lumi.experiment import handlers as handlers_mod
+    from lumi.experiment.journal import StepJournal
+
+    handler, client = loaded
+    # The handler's clock only (the journal keeps the real one): a layer's started_at
+    # from it is a step start, from the real clock a save.
+    ticks = itertools.count(1)
+    monkeypatch.setattr(handlers_mod, "time", type("Clock", (), {
+        "time": staticmethod(lambda: float(next(ticks))),
+        "__getattr__": lambda self, name: getattr(real_time, name)})())
+    handler.journal = StepJournal(handler.growth_db, sample_resolver=handler.current_sample_id)
+    await save(handler, SUPERLATTICE, name="SL")
+    await handler.approve_sequence(SequenceRef(name="SL", version=1))
+    events = []
+    for e in superlattice_events():  # each step's start just before its end
+        m = re.match(r"step (\d+)(?: \(loop ([^)]*)\))?", e.message)
+        events += [started(e.time - 0.5, int(m[1]), loops=m[2] or ""), e]
+    client.script = [(finished("SL v1", 11, 15), events)]
+    await handler.run_sequence(RunSequence(name="SL", version=1))
+    result = await wait_task(handler)
+    assert result["ok"], result
+    layers = [(layer["target_material"], layer["num_pulse"]) for layer in result["layers"]]
+    assert layers == [("SRO", 120), ("STO", 30), ("SRO", 120), ("STO", 30)]
+    sample = await handler.get_sample(SampleId(sample_id=await handler.current_sample_id()))
+    assert [(layer.material, layer.num_pulse) for layer in sample.layers] == layers
+    starts = [layer.started_at for layer in sample.layers]
+    assert starts == sorted(starts) and len(set(starts)) == 4 and max(starts) < 1e6
