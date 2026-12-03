@@ -577,6 +577,23 @@ def test_session_valves_locked_maps_through():
     assert state.session.valves_locked and state.session.plc_session and not state.session.watchdog
 
 
+def test_the_bypass_valves_firmware_2_13_fields_map_through():
+    # REA db57676: on 2.13 home is the open end and closed is about -travel; on older
+    # firmware pld-service sends NaN for the new numbers, which come out as None. open_fraction
+    # is pld-service's (position + travel) / travel there: -4250 of 8500 is half open.
+    nan = float("nan")
+    old = convert.chamber_state(pb.ChamberState(bypass=pb.BypassValve(
+        firmware="2.11", soft_close=nan, travel=nan, drift=nan, close_pos=nan))).bypass
+    assert (old.soft_close, old.travel, old.drift, old.close_pos) == (None, None, None, None)
+    new = convert.chamber_state(pb.ChamberState(bypass=pb.BypassValve(
+        firmware="2.13", homed=True, position=-4250.0, open_position=0.0, open_fraction=0.5,
+        soft_close=-40.0, travel=8500.0, drift=-12.0, drift_alarm=False, close_pos=-8498.0,
+        last_travel="EVT TRAVEL steps=8500 prev=8490", travels_ended=3,
+        approach="from above (MO, then down)"))).bypass
+    assert new.position == -4250 and new.travel == 8500 and new.close_pos == -8498 and new.drift == -12
+    assert new.open_fraction == 0.5 and new.travels_ended == 3 and new.approach.startswith("from above")
+
+
 async def test_zero_sample_calls_the_present_angle_zero_and_moves_nothing(driver):
     """REA 0a3b850: after aligning the substrate the agent sets 0 there, so a sequence's
     0 and 180 deg land on the same places of the sample every run."""

@@ -229,7 +229,7 @@ class BypassRequest(_message.Message):
     def __init__(self, value: _Optional[float] = ..., wait: _Optional[bool] = ...) -> None: ...
 
 class BypassValve(_message.Message):
-    __slots__ = ("present", "connected", "port", "firmware", "state", "position", "homed", "open_position", "close_switch", "open_switch", "energized", "rpm", "last_end", "moves_ended", "error", "max_rpm", "max_steps", "open_fraction", "motion_enabled")
+    __slots__ = ("present", "connected", "port", "firmware", "state", "position", "homed", "open_position", "close_switch", "open_switch", "energized", "rpm", "last_end", "moves_ended", "error", "max_rpm", "max_steps", "open_fraction", "motion_enabled", "soft_close", "travel", "drift", "drift_alarm", "last_alarm", "last_travel", "travels_ended", "approach", "close_pos")
     PRESENT_FIELD_NUMBER: _ClassVar[int]
     CONNECTED_FIELD_NUMBER: _ClassVar[int]
     PORT_FIELD_NUMBER: _ClassVar[int]
@@ -249,6 +249,15 @@ class BypassValve(_message.Message):
     MAX_STEPS_FIELD_NUMBER: _ClassVar[int]
     OPEN_FRACTION_FIELD_NUMBER: _ClassVar[int]
     MOTION_ENABLED_FIELD_NUMBER: _ClassVar[int]
+    SOFT_CLOSE_FIELD_NUMBER: _ClassVar[int]
+    TRAVEL_FIELD_NUMBER: _ClassVar[int]
+    DRIFT_FIELD_NUMBER: _ClassVar[int]
+    DRIFT_ALARM_FIELD_NUMBER: _ClassVar[int]
+    LAST_ALARM_FIELD_NUMBER: _ClassVar[int]
+    LAST_TRAVEL_FIELD_NUMBER: _ClassVar[int]
+    TRAVELS_ENDED_FIELD_NUMBER: _ClassVar[int]
+    APPROACH_FIELD_NUMBER: _ClassVar[int]
+    CLOSE_POS_FIELD_NUMBER: _ClassVar[int]
     present: bool
     connected: bool
     port: str
@@ -268,7 +277,16 @@ class BypassValve(_message.Message):
     max_steps: float
     open_fraction: float
     motion_enabled: bool
-    def __init__(self, present: _Optional[bool] = ..., connected: _Optional[bool] = ..., port: _Optional[str] = ..., firmware: _Optional[str] = ..., state: _Optional[str] = ..., position: _Optional[float] = ..., homed: _Optional[bool] = ..., open_position: _Optional[float] = ..., close_switch: _Optional[bool] = ..., open_switch: _Optional[bool] = ..., energized: _Optional[bool] = ..., rpm: _Optional[float] = ..., last_end: _Optional[str] = ..., moves_ended: _Optional[int] = ..., error: _Optional[str] = ..., max_rpm: _Optional[float] = ..., max_steps: _Optional[float] = ..., open_fraction: _Optional[float] = ..., motion_enabled: _Optional[bool] = ...) -> None: ...
+    soft_close: float
+    travel: float
+    drift: float
+    drift_alarm: bool
+    last_alarm: str
+    last_travel: str
+    travels_ended: int
+    approach: str
+    close_pos: float
+    def __init__(self, present: _Optional[bool] = ..., connected: _Optional[bool] = ..., port: _Optional[str] = ..., firmware: _Optional[str] = ..., state: _Optional[str] = ..., position: _Optional[float] = ..., homed: _Optional[bool] = ..., open_position: _Optional[float] = ..., close_switch: _Optional[bool] = ..., open_switch: _Optional[bool] = ..., energized: _Optional[bool] = ..., rpm: _Optional[float] = ..., last_end: _Optional[str] = ..., moves_ended: _Optional[int] = ..., error: _Optional[str] = ..., max_rpm: _Optional[float] = ..., max_steps: _Optional[float] = ..., open_fraction: _Optional[float] = ..., motion_enabled: _Optional[bool] = ..., soft_close: _Optional[float] = ..., travel: _Optional[float] = ..., drift: _Optional[float] = ..., drift_alarm: _Optional[bool] = ..., last_alarm: _Optional[str] = ..., last_travel: _Optional[str] = ..., travels_ended: _Optional[int] = ..., approach: _Optional[str] = ..., close_pos: _Optional[float] = ...) -> None: ...
 
 class Rheed(_message.Message):
     __slots__ = ("present", "read_only", "link_ok", "interlock", "filament_open", "filament_on", "filament_set_ma", "filament_target_ma", "filament_readback_ma", "filament_last_ma", "hv_on", "hv_set_kv", "hv_target_kv", "hv_readback_kv", "hv_last_kv", "emission_ua", "focus_on", "focus_set_ma", "focus_readback_ma", "x_on", "x_set_ma", "x_readback_ma", "y_on", "y_set_ma", "y_readback_ma", "hv_ramping_down", "filament_ramping_down", "all_ramping_down", "hv_ramp_v_per_s", "filament_ramp_ma_per_s", "last_alert", "hv_max_kv", "filament_min_ma", "filament_max_ma", "focus_min_ma", "focus_max_ma", "x_min_ma", "x_max_ma", "y_min_ma", "y_max_ma")

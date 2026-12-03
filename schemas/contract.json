@@ -824,8 +824,27 @@
                   "type": "object"
                 },
                 "PldBypass": {
-                  "description": "The bypass-valve stepper (Arduino board, firmware 2.7 to 2.10) on pld-service's own\nlink, turning the VAT angle valve in MV11's line. Positions, steps and speeds are at the\nvalve (REA 3bc6ab0): full steps, 10000 per valve turn, + toward open; 0 = home, 250\nsteps above the close switch once homed (100 on firmware 2.9); at most 4 valve rpm.\npld-service refuses moves unless the board reports firmware 2.7 to 2.10. Not yet run by\npld-service on the board.",
+                  "description": "The bypass-valve stepper (Arduino board) on pld-service's own link, turning the VAT\nangle valve in MV11's line. Positions, steps and speeds are at the valve (REA db57676):\nfull steps, 10000 per valve turn, + toward open; at most 4 valve rpm. pld-service\nrefuses moves unless the board reports firmware 2.7 to 2.11 or 2.13 (2.12 is refused).\n\nThe frame depends on the firmware (see `firmware`):\n- 2.13: home is the OPEN end, position 0; positions below it are negative and closed is\n  about -travel. bypass_move_to takes -travel..0.\n- 2.7 to 2.11: home is the close end, position 0 (250 steps above the close switch; 100\n  on 2.9 and later); positions are positive up to open_position.\nNot yet run by pld-service on the board.",
                   "properties": {
+                    "approach": {
+                      "default": "",
+                      "description": "How bypass_move_to approaches now: 'direct', 'from below (MC, then up)' (before 2.13) or 'from above (MO, then down)' (2.13)",
+                      "title": "Approach",
+                      "type": "string"
+                    },
+                    "close_pos": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "2.13: where the last close-end measurement parked (about -travel); None = none",
+                      "title": "Close Pos"
+                    },
                     "close_switch": {
                       "default": false,
                       "title": "Close Switch",
@@ -835,6 +854,25 @@
                       "default": false,
                       "description": "The board answered the last poll",
                       "title": "Connected",
+                      "type": "boolean"
+                    },
+                    "drift": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "2.13: the last measured drift, steps, at an open or close homing; None = none yet",
+                      "title": "Drift"
+                    },
+                    "drift_alarm": {
+                      "default": false,
+                      "description": "2.13: |drift| over 250 steps at the last homing at either end; cleared by a later one within the limit",
+                      "title": "Drift Alarm",
                       "type": "boolean"
                     },
                     "energized": {
@@ -851,19 +889,32 @@
                     },
                     "firmware": {
                       "default": "",
+                      "description": "The board's firmware; 2.13 uses the open-end frame, older the close-end one",
                       "title": "Firmware",
                       "type": "string"
                     },
                     "homed": {
                       "default": false,
-                      "description": "0 = home, 250 steps above the close switch (100 on firmware 2.9); false after a board reset, a lost link or a maintenance jog, and bypass_move_to is refused until bypass_home",
+                      "description": "Position 0 is known: the open end on 2.13, else 250 steps above the close switch (100 on 2.9+). False after a board reset, a lost link or a maintenance jog, and bypass_move_to is refused until bypass_home",
                       "title": "Homed",
                       "type": "boolean"
                     },
+                    "last_alarm": {
+                      "default": "",
+                      "description": "2.13: the last 'EVT ALARM ...' line; '' = none since pld-service started",
+                      "title": "Last Alarm",
+                      "type": "string"
+                    },
                     "last_end": {
                       "default": "",
-                      "description": "The last move's end line: 'EVT DONE pos=<p>', 'EVT STOPPED reason=<...> pos=<p>' or 'EVT FAULT code=<n> reason=<...> pos=<p>' (code 5: home again / check the switch); '' = none yet",
+                      "description": "The last move's end line: 'EVT DONE pos=<p>', 'EVT STOPPED reason=<...> pos=<p>' or 'EVT FAULT code=<n> reason=<...> pos=<p>' (code 5: home again / check the switch); from 2.11 a back-off adds ' found_at=<p> release=<d> hyst=<d>', and on the close side ' old_pos=<p>' (drift since the last homing; ignore it when the move started unhomed). '' = none yet",
                       "title": "Last End",
+                      "type": "string"
+                    },
+                    "last_travel": {
+                      "default": "",
+                      "description": "2.13: the last travel calibration's line, 'EVT TRAVEL steps=<n> prev=<old>' or 'EVT TRAVEL aborted'",
+                      "title": "Last Travel",
                       "type": "string"
                     },
                     "max_rpm": {
@@ -900,7 +951,7 @@
                     },
                     "moves_ended": {
                       "default": 0,
-                      "description": "Counts the end lines",
+                      "description": "Counts the end lines. A bypass_move_to that goes via a homing first (the backlash workaround) adds 2",
                       "title": "Moves Ended",
                       "type": "integer"
                     },
@@ -914,7 +965,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "position / open_position; None unless homed and both known",
+                      "description": "How far open, from pld-service: 0 = closed, 1 = open. On 2.13 (position + travel) / travel, None until homed with a calibrated travel; before, position / open_position, None unless homed and both known",
                       "title": "Open Fraction"
                     },
                     "open_position": {
@@ -927,7 +978,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "The open end, where bypass_open_fully parks (homed); None = not known",
+                      "description": "The open end, where bypass_open_fully parks (homed); about 0 on 2.13. None = not known",
                       "title": "Open Position"
                     },
                     "open_switch": {
@@ -950,7 +1001,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "Full steps at the valve (10000 per turn), + toward open; None right after a board reset or a lost link",
+                      "description": "Full steps at the valve (10000 per turn), + toward open; on 2.13 0 is the open end and closed is about -travel. None right after a board reset or a lost link",
                       "title": "Position"
                     },
                     "present": {
@@ -972,11 +1023,43 @@
                       "description": "The board's speed; it boots at 4 rpm, so a set speed is lost on a board reset",
                       "title": "Rpm"
                     },
+                    "soft_close": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "2.13: the soft close stop offset, steps (0 = off); None on older firmware",
+                      "title": "Soft Close"
+                    },
                     "state": {
                       "default": "",
                       "description": "IDLE, MOVE, SEEK_OPEN, BACKOFF_OPEN, SEEK_CLOSE, BACKOFF_CLOSE, JOG (a maintenance jog from pld-gui, firmware 2.8+; it clears homed), SETTLE",
                       "title": "State",
                       "type": "string"
+                    },
+                    "travel": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "2.13: the calibrated open-to-close travel, steps (0 = not calibrated); closed is position -travel. None on older firmware",
+                      "title": "Travel"
+                    },
+                    "travels_ended": {
+                      "default": 0,
+                      "description": "2.13: counts the travel calibrations' end lines",
+                      "title": "Travels Ended",
+                      "type": "integer"
                     }
                   },
                   "title": "PldBypass",
@@ -3507,7 +3590,7 @@
             "request": {
               "properties": {
                 "steps": {
-                  "description": "Full steps at the valve, 10000 per turn. bypass_move_to: absolute (0 = home, 250 steps above the close switch; 100 on firmware 2.9); bypass_move_by: relative, + toward open",
+                  "description": "Full steps at the valve, 10000 per turn. bypass_move_to: absolute (0 = home: on 2.13 the open end, targets -travel..0; before, 250 steps above the close switch, 100 on 2.9+); bypass_move_by: relative, + toward open",
                   "title": "Steps",
                   "type": "integer"
                 },
@@ -3550,7 +3633,7 @@
             "request": {
               "properties": {
                 "steps": {
-                  "description": "Full steps at the valve, 10000 per turn. bypass_move_to: absolute (0 = home, 250 steps above the close switch; 100 on firmware 2.9); bypass_move_by: relative, + toward open",
+                  "description": "Full steps at the valve, 10000 per turn. bypass_move_to: absolute (0 = home: on 2.13 the open end, targets -travel..0; before, 250 steps above the close switch, 100 on 2.9+); bypass_move_by: relative, + toward open",
                   "title": "Steps",
                   "type": "integer"
                 },
@@ -5699,8 +5782,27 @@
                 "type": "object"
               },
               "PldBypass": {
-                "description": "The bypass-valve stepper (Arduino board, firmware 2.7 to 2.10) on pld-service's own\nlink, turning the VAT angle valve in MV11's line. Positions, steps and speeds are at the\nvalve (REA 3bc6ab0): full steps, 10000 per valve turn, + toward open; 0 = home, 250\nsteps above the close switch once homed (100 on firmware 2.9); at most 4 valve rpm.\npld-service refuses moves unless the board reports firmware 2.7 to 2.10. Not yet run by\npld-service on the board.",
+                "description": "The bypass-valve stepper (Arduino board) on pld-service's own link, turning the VAT\nangle valve in MV11's line. Positions, steps and speeds are at the valve (REA db57676):\nfull steps, 10000 per valve turn, + toward open; at most 4 valve rpm. pld-service\nrefuses moves unless the board reports firmware 2.7 to 2.11 or 2.13 (2.12 is refused).\n\nThe frame depends on the firmware (see `firmware`):\n- 2.13: home is the OPEN end, position 0; positions below it are negative and closed is\n  about -travel. bypass_move_to takes -travel..0.\n- 2.7 to 2.11: home is the close end, position 0 (250 steps above the close switch; 100\n  on 2.9 and later); positions are positive up to open_position.\nNot yet run by pld-service on the board.",
                 "properties": {
+                  "approach": {
+                    "default": "",
+                    "description": "How bypass_move_to approaches now: 'direct', 'from below (MC, then up)' (before 2.13) or 'from above (MO, then down)' (2.13)",
+                    "title": "Approach",
+                    "type": "string"
+                  },
+                  "close_pos": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "2.13: where the last close-end measurement parked (about -travel); None = none",
+                    "title": "Close Pos"
+                  },
                   "close_switch": {
                     "default": false,
                     "title": "Close Switch",
@@ -5710,6 +5812,25 @@
                     "default": false,
                     "description": "The board answered the last poll",
                     "title": "Connected",
+                    "type": "boolean"
+                  },
+                  "drift": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "2.13: the last measured drift, steps, at an open or close homing; None = none yet",
+                    "title": "Drift"
+                  },
+                  "drift_alarm": {
+                    "default": false,
+                    "description": "2.13: |drift| over 250 steps at the last homing at either end; cleared by a later one within the limit",
+                    "title": "Drift Alarm",
                     "type": "boolean"
                   },
                   "energized": {
@@ -5726,19 +5847,32 @@
                   },
                   "firmware": {
                     "default": "",
+                    "description": "The board's firmware; 2.13 uses the open-end frame, older the close-end one",
                     "title": "Firmware",
                     "type": "string"
                   },
                   "homed": {
                     "default": false,
-                    "description": "0 = home, 250 steps above the close switch (100 on firmware 2.9); false after a board reset, a lost link or a maintenance jog, and bypass_move_to is refused until bypass_home",
+                    "description": "Position 0 is known: the open end on 2.13, else 250 steps above the close switch (100 on 2.9+). False after a board reset, a lost link or a maintenance jog, and bypass_move_to is refused until bypass_home",
                     "title": "Homed",
                     "type": "boolean"
                   },
+                  "last_alarm": {
+                    "default": "",
+                    "description": "2.13: the last 'EVT ALARM ...' line; '' = none since pld-service started",
+                    "title": "Last Alarm",
+                    "type": "string"
+                  },
                   "last_end": {
                     "default": "",
-                    "description": "The last move's end line: 'EVT DONE pos=<p>', 'EVT STOPPED reason=<...> pos=<p>' or 'EVT FAULT code=<n> reason=<...> pos=<p>' (code 5: home again / check the switch); '' = none yet",
+                    "description": "The last move's end line: 'EVT DONE pos=<p>', 'EVT STOPPED reason=<...> pos=<p>' or 'EVT FAULT code=<n> reason=<...> pos=<p>' (code 5: home again / check the switch); from 2.11 a back-off adds ' found_at=<p> release=<d> hyst=<d>', and on the close side ' old_pos=<p>' (drift since the last homing; ignore it when the move started unhomed). '' = none yet",
                     "title": "Last End",
+                    "type": "string"
+                  },
+                  "last_travel": {
+                    "default": "",
+                    "description": "2.13: the last travel calibration's line, 'EVT TRAVEL steps=<n> prev=<old>' or 'EVT TRAVEL aborted'",
+                    "title": "Last Travel",
                     "type": "string"
                   },
                   "max_rpm": {
@@ -5775,7 +5909,7 @@
                   },
                   "moves_ended": {
                     "default": 0,
-                    "description": "Counts the end lines",
+                    "description": "Counts the end lines. A bypass_move_to that goes via a homing first (the backlash workaround) adds 2",
                     "title": "Moves Ended",
                     "type": "integer"
                   },
@@ -5789,7 +5923,7 @@
                       }
                     ],
                     "default": null,
-                    "description": "position / open_position; None unless homed and both known",
+                    "description": "How far open, from pld-service: 0 = closed, 1 = open. On 2.13 (position + travel) / travel, None until homed with a calibrated travel; before, position / open_position, None unless homed and both known",
                     "title": "Open Fraction"
                   },
                   "open_position": {
@@ -5802,7 +5936,7 @@
                       }
                     ],
                     "default": null,
-                    "description": "The open end, where bypass_open_fully parks (homed); None = not known",
+                    "description": "The open end, where bypass_open_fully parks (homed); about 0 on 2.13. None = not known",
                     "title": "Open Position"
                   },
                   "open_switch": {
@@ -5825,7 +5959,7 @@
                       }
                     ],
                     "default": null,
-                    "description": "Full steps at the valve (10000 per turn), + toward open; None right after a board reset or a lost link",
+                    "description": "Full steps at the valve (10000 per turn), + toward open; on 2.13 0 is the open end and closed is about -travel. None right after a board reset or a lost link",
                     "title": "Position"
                   },
                   "present": {
@@ -5847,11 +5981,43 @@
                     "description": "The board's speed; it boots at 4 rpm, so a set speed is lost on a board reset",
                     "title": "Rpm"
                   },
+                  "soft_close": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "2.13: the soft close stop offset, steps (0 = off); None on older firmware",
+                    "title": "Soft Close"
+                  },
                   "state": {
                     "default": "",
                     "description": "IDLE, MOVE, SEEK_OPEN, BACKOFF_OPEN, SEEK_CLOSE, BACKOFF_CLOSE, JOG (a maintenance jog from pld-gui, firmware 2.8+; it clears homed), SETTLE",
                     "title": "State",
                     "type": "string"
+                  },
+                  "travel": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "2.13: the calibrated open-to-close travel, steps (0 = not calibrated); closed is position -travel. None on older firmware",
+                    "title": "Travel"
+                  },
+                  "travels_ended": {
+                    "default": 0,
+                    "description": "2.13: counts the travel calibrations' end lines",
+                    "title": "Travels Ended",
+                    "type": "integer"
                   }
                 },
                 "title": "PldBypass",

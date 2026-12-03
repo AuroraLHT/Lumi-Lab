@@ -1,5 +1,5 @@
 // VENDORED from the REA repo on the PLD PC (ENMAWDREN033081), control/proto/pld.proto,
-// branch decode-program at 3bc6ab0 (bypass valve firmware 2.7 to 2.10, BypassJog -- not used by Lumi;
+// branch decode-program at db57676 (bypass valve firmware 2.13: home at the open end, MK/MT calibration;
 // identical apart from line endings). That file is the source of truth: when pld-service changes, copy it over this one (keeping this
 // header) and run scripts/gen_pld_stubs.sh.
 //
@@ -195,7 +195,7 @@ service Chamber {
   // Positions, steps and speeds are at the valve: full steps, 10000 per valve turn, + toward open;
   // 0 = the parking spot past the close switch once homed (250 steps = 9 deg on 2.7/2.8, 100 steps =
   // 3.6 deg on 2.9); at most 4 valve rpm.
-  // Moves are refused unless the board reports firmware 2.7 to 2.10 (major.minor compared as numbers;
+  // Moves are refused unless the board reports firmware 2.7 to 2.11 or 2.13 (2.12 superseded; major.minor compared as numbers;
   // 2.1 counted motor steps). Every
   // operation but BypassStop needs control. `wait`: reply when the move ends (EVT DONE / STOPPED /
   // FAULT), else as soon as the board accepts it. 2.7 tested on the board by the user (2026-11-30);
@@ -212,7 +212,15 @@ service Chamber {
   // settles to a full step and keeps counting), so it does not appear in homing_needed.
   // Reserved: once pressure control drives the bypass, manual Bypass* moves will be refused
   // (ok=false, saying so) while it runs; BypassStop always works.
-  rpc BypassHome(BypassRequest) returns (OperationReply);  // MC: to the close switch, back off: pos = 0
+  // FIRMWARE 2.13 CHANGES THE FRAME: home is the OPEN end (MO, pos 0), positions below it are NEGATIVE
+  // (+ still toward open), closed is about -travel; MoveTo takes -travel..0. On 2.7-2.11 home is the close
+  // end (MC, pos 0) and MoveTo takes 0..the open end.
+  // Backlash workaround ([bypass] backlash_workaround, default 1): a MoveTo whose target lies against the
+  // approach direction, or while the drive is not loaded that way, goes via MC / MO first and then on to
+  // the target: from ABOVE (MO, then down) on 2.13, from BELOW (MC, then up) before. moves_ended then
+  // counts two ends; a waited MoveTo replies after the last.
+  // BypassHome: MO on 2.13, MC before. BypassMeasureClose: MC (2.13: parks at the close end, pos kept).
+  rpc BypassHome(BypassRequest) returns (OperationReply);
   rpc BypassOpenFully(BypassRequest) returns (OperationReply);  // MO: to the open switch, back off: open_position (if homed)
   rpc BypassMoveTo(BypassRequest) returns (OperationReply);  // value = position; needs homing first
   rpc BypassMoveBy(BypassRequest) returns (OperationReply);  // value = steps (+ open, - close); no homing needed
@@ -230,6 +238,15 @@ service Chamber {
   rpc BypassRelease(Empty) returns (OperationReply);
   // MX: stop a move. Any client, no control needed (like StopFire).
   rpc BypassStop(Empty) returns (OperationReply);
+  rpc BypassMeasureClose(BypassRequest) returns (OperationReply);  // MC; 2.13: not a homing, sets close_pos
+  // Firmware 2.13 (not yet flashed, 2026-12-02); refused on older firmware. Need control.
+  // MK: the present position becomes the soft close stop; needs an MC first, then a jog down to the true
+  // close. The travel shifts by the same amount: run BypassCalibrateTravel again.
+  rpc BypassSoftCloseHere(Empty) returns (OperationReply);
+  rpc BypassSetSoftClose(BypassRequest) returns (OperationReply);  // MK value: value <= 0 steps; 0 = off
+  // MT: calibrate the travel: MO then MC; `wait` replies on EVT TRAVEL (ok unless "aborted"); see travels_ended.
+  rpc BypassCalibrateTravel(BypassRequest) returns (OperationReply);
+  rpc BypassSetTravel(BypassRequest) returns (OperationReply);  // MT value: 0..100000 steps; 0 = off
 
   // ---- settings (the --config file's keys; GUI Maintenance > Settings) ------------------------
   // Every setting with its value, unit and help. Watching needs nothing.
@@ -395,6 +412,9 @@ message BypassValve {
   //                                    close_switch_not_released|no_motor_shield|endstop_conflict|
   //                                    close_edge_not_found|open_edge_not_found|backoff_hit_other_switch> pos=<p>"
   //   (the last three from 2.9; every code 5: home again / check the switch)
+  // From 2.11, DONE / STOPPED after a back-off add " found_at=<p> release=<d> hyst=<d>" and, close side,
+  // " old_pos=<p>": the drift since the last homing (0 = none; negative: the valve was further open than
+  // counted; ignore when MC started unhomed).
   string last_end = 13;
   uint32 moves_ended = 14;  // counts the end lines (a waiting client watches it)
   string error = 15;  // the last link or board error, "" = none
@@ -404,6 +424,18 @@ message BypassValve {
   // [bypass] motion = 1 (the default again since 2026-11-30). false: Home, OpenFully, MoveTo and
   // MoveBy are refused (ok=false); Stop, Release and SetSpeed still work.
   bool motion_enabled = 19;
+  // Firmware 2.13 (NaN / false / "" before): from MQ.
+  double soft_close = 20;  // the soft close stop offset, steps (0 = off)
+  double travel = 21;  // calibrated open-to-close travel, steps; 0 = not calibrated. Closed is pos -travel.
+  // The last measured drift, steps: after MO the old count at the open park (already corrected), after MC
+  // close park + travel (pos NOT corrected: home or recalibrate). NaN = none.
+  double drift = 22;
+  bool drift_alarm = 23;  // |drift| > 250 steps at an MO or MC; cleared by a later one within the limit
+  string last_alarm = 24;  // "EVT ALARM code=9 reason=drift drift=<d> limit=<l>", "" = none since the start
+  string last_travel = 25;  // "EVT TRAVEL steps=<n> prev=<old>" or "EVT TRAVEL aborted"
+  uint32 travels_ended = 26;  // counts EVT TRAVEL lines (a waiting client watches it)
+  string approach = 27;  // how MoveTo approaches now: "direct", "from below (MC, then up)", "from above (MO, then down)"
+  double close_pos = 28;  // 2.13: where the last MC parked (about -travel); NaN = none
 }
 
 // The RHEED controller as the service's handset cycle sees it (every 50 ms). Units, never

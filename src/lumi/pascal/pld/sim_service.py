@@ -415,7 +415,9 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
             open_fraction=b["position"] / b["open_position"] if known else NAN,
             close_switch=b["homed"] and b["position"] == 0, open_switch=b["position"] >= self.BYPASS_TRAVEL,
             rpm=b["rpm"], last_end=b["last_end"], moves_ended=b["moves_ended"], max_rpm=60.0, max_steps=0.0,
-            motion_enabled=self.bypass_motion)
+            motion_enabled=self.bypass_motion,
+            # Firmware 2.13's fields; pld-service reports NaN for them on older firmware, as this board is.
+            soft_close=NAN, travel=NAN, drift=NAN, close_pos=NAN)
 
     def _bypass_go(self, context, position: float) -> pb.OperationReply:
         self._require_control(context)

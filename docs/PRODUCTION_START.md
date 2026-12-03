@@ -17,13 +17,13 @@ publishes into.
 1. **The same code on both machines.** The RHEED gun, agent boxes and pld target
    names are on `rheed-ops` (PR #38, on top of #36 and #37), not yet on `main`.
    Merge them, or check out the same commit on both machines. Both launchers
-   print the contract hash; the two must match (now `f05e8066aa46fba0`).
+   print the contract hash; the two must match (now `6e0d53d37081fa78`).
 2. **The Deck built for the same contract.** The browser client is generated
    from the contract. A mismatch gives wrong or refused ops at runtime, not a
    startup error.
 3. **pld-service on the lab PC:**
    - It must be at REA's 98146c6 or later, and 0a3b850 or later for
-     `zero_sample` (Lumi vendors REA's proto at 3bc6ab0):
+     `zero_sample` (Lumi vendors REA's proto at db57676):
      - Before c7de330 it lacks `GetSettings` and `Motion.sample_too_low`, and
        target lookups (`show_available_targets`, `get_current_target`, and each
        layer's material) fail.

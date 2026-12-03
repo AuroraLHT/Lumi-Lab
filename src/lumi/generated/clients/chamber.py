@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: f05e8066aa46fba0
+# contract_hash: 6e0d53d37081fa78
 
 """Generated clients for the chamber node."""
 
@@ -199,7 +199,7 @@ class ChamberPldClient(CapabilityClient):
         return await self.call("reset_motors")  # type: ignore[return-value]
 
     async def bypass_home(self, req: PldBypassMoveRequest) -> PldReply:
-        """Bypass-valve stepper (firmware 2.7 to 2.10; positions in full steps at the valve, 10000 per turn): run to the close switch, back off it, and call that home, position 0 (250 steps above the switch; 100 on firmware 2.9). Works unhomed. Bypass ops refuse with ok=false (not homed, out of range, no board, firmware outside 2.7 to 2.10, Motor Stop latched, or moves disabled: state.bypass.motion_enabled false); state.bypass shows the board. Not yet run by pld-service on the board."""
+        """Bypass-valve stepper (positions in full steps at the valve, 10000 per turn, + toward open): find home and call it position 0. Firmware 2.13 homes at the OPEN end, so positions below it are negative and closed is about -state.bypass.travel; firmware 2.7 to 2.11 homes at the close end (250 steps above the switch; 100 on 2.9+) with positive positions. Works unhomed. Bypass ops refuse with ok=false (not homed, out of range, no board, firmware not 2.7 to 2.11 or 2.13, Motor Stop latched, or moves disabled: state.bypass.motion_enabled false); state.bypass shows the board. Not yet run by pld-service on the board."""
         return await self.call("bypass_home", req)  # type: ignore[return-value]
 
     async def bypass_open_fully(self, req: PldBypassMoveRequest) -> PldReply:
@@ -207,11 +207,11 @@ class ChamberPldClient(CapabilityClient):
         return await self.call("bypass_open_fully", req)  # type: ignore[return-value]
 
     async def bypass_move_to(self, req: PldBypassStepsRequest) -> PldReply:
-        """Bypass valve: go to an absolute position in full steps at the valve (0 = home). Refused unless state.bypass.homed (lost on every board restart): bypass_home first."""
+        """Bypass valve: go to an absolute position in full steps at the valve (0 = home; on 2.13 -travel..0). Refused unless state.bypass.homed (lost on every board restart): bypass_home first. With pld-service's backlash workaround (on by default) a target against the approach direction goes via a homing at one end first (2.13: the open end, then down; before: the close end, then up), so moves_ended goes up by 2 and a waited move replies after the second end."""
         return await self.call("bypass_move_to", req)  # type: ignore[return-value]
 
     async def bypass_move_by(self, req: PldBypassStepsRequest) -> PldReply:
-        """Bypass valve: move by full steps at the valve (10000 per turn), + toward open. Works unhomed."""
+        """Bypass valve: move by full steps at the valve (10000 per turn), + toward open. Works unhomed; a homed move down may go via a homing first, as bypass_move_to does."""
         return await self.call("bypass_move_by", req)  # type: ignore[return-value]
 
     async def bypass_set_speed(self, req: PldBypassSpeedRequest) -> PldReply:
