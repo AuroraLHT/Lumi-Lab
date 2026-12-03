@@ -70,6 +70,7 @@ def hot_state(**heater) -> PldChamberState:
         pressures=PldPressures(ig1=1e-6, ig1_on=True, cdg10=0.0),
         valves={"MV10": True, "MV3": True},
         pumps={"TMP1": PldPump(running=True), "DP1": PldPump(running=True)},
+        excimer=PldExcimer(opmode="ON"),
     )
 
 
@@ -293,7 +294,7 @@ async def test_legacy_mi_refuses_a_mask_speed(fake):
 async def test_clear_is_sent_by_name(fake):
     # pcmd.Targets.Clear str()s as "Targets.Clear"; the service wants "Clear".
     handler, client = fake
-    client.state.excimer = PldExcimer(control=True)
+    client.state.excimer = PldExcimer(opmode="ON", control=True)
     await handler.begin_laser_test(Empty())
     assert client.calls[:2] == [
         ("set_sample_shutter", {"in_front": True}),
@@ -314,7 +315,7 @@ async def test_laser_power_needs_a_laser_test_today(fake):
 async def fire_test_train(handler, client, energies, *, setpoint=215.5, pulses=100) -> dict:
     """fire_laser_test with the excimer reporting `energies` in turn while the train
     fires, and `pulses` fired by the end."""
-    client.state.excimer = PldExcimer(control=True, mode="HV PGR", hv=21.0, energy_set=setpoint)
+    client.state.excimer = PldExcimer(opmode="ON", control=True, mode="HV PGR", hv=21.0, energy_set=setpoint)
     client.blocking.add("fire_laser")
     client.release.clear()
     await handler.fire_laser_test(Empty())
@@ -336,7 +337,7 @@ def fast_laser_test(monkeypatch):
 
 async def test_laser_test_then_energy_mode_at_the_meter_energy_over_the_ratio(fake):
     handler, client = fake
-    client.state.excimer = PldExcimer(control=True, energy=200.0)
+    client.state.excimer = PldExcimer(opmode="ON", control=True, energy=200.0)
     await handler.begin_laser_test(Empty())
     assert client.calls[2:] == [("set_laser_mode", {"mode": "hv"}), ("set_laser_hv", {"kv": 21.0})]
     assert handler._pending.kind == "laser_test"
@@ -373,7 +374,7 @@ async def test_laser_test_then_energy_mode_at_the_meter_energy_over_the_ratio(fa
 
 async def test_laser_test_fired_by_hand_takes_the_lasers_reading(fake):
     handler, client = fake
-    client.state.excimer = PldExcimer(control=True)
+    client.state.excimer = PldExcimer(opmode="ON", control=True)
     await handler.begin_laser_test(Empty())
     with pytest.raises(ValueError, match="pass source_mj"):  # the laser reported nothing
         await handler.confirm_laser_test(ConfirmLaserTest(meter_mj=150.0))
@@ -421,7 +422,7 @@ async def test_laser_test_refuses_a_train_cut_short(fake):
 async def test_laser_test_refuses_an_excimer_moved_off_the_test_hv(fake):
     handler, client = fake
     await handler.begin_laser_test(Empty())
-    client.state.excimer = PldExcimer(control=True, mode="EGY PGR", hv=21.0)
+    client.state.excimer = PldExcimer(opmode="ON", control=True, mode="EGY PGR", hv=21.0)
     await handler.fire_laser_test(Empty())
     result = await wait_task(handler)
     assert not result["ok"] and "not at 21 kV in HV mode (mode EGY PGR" in result["error"]
@@ -431,7 +432,7 @@ async def test_laser_test_refuses_an_excimer_moved_off_the_test_hv(fake):
 async def test_laser_test_confirm_waits_for_the_train(fake):
     handler, client = fake
     await handler.begin_laser_test(Empty())
-    client.state.excimer = PldExcimer(control=True, mode="HV PGR", hv=21.0)
+    client.state.excimer = PldExcimer(opmode="ON", control=True, mode="HV PGR", hv=21.0)
     client.blocking.add("fire_laser")
     await handler.fire_laser_test(Empty())
     with pytest.raises(RuntimeError, match="still firing"):
@@ -472,6 +473,25 @@ async def test_a_second_task_is_refused_until_the_first_is_cancelled(fake):
     assert handler._current_task.id == second.task_id
     # A new task starting leaves the last one's outcome until it finishes itself.
     assert handler.readout().last_task.task.id == first.task_id
+
+
+@pytest.mark.parametrize("opmode, waiting", [("OFF", False), ("STANDBY", False), ("OFF,WAIT", True)])
+async def test_the_laser_test_is_refused_unless_the_excimer_is_on(fake, opmode, waiting):
+    # DRY-FULL-03: with the excimer off the trigger train "fired" 100 pulses and the
+    # test stayed open with no readings. Refused instead, before anything moves.
+    handler, client = fake
+    client.state.excimer = PldExcimer(opmode=opmode, waiting=waiting, control=True)
+    with pytest.raises(RuntimeError, match="begin_laser_test refused: the excimer is .*not ON"):
+        await handler.begin_laser_test(Empty())
+    assert client.calls == [] and handler._pending is None
+
+    client.state.excimer = PldExcimer(opmode="ON", control=True)
+    await handler.begin_laser_test(Empty())
+    client.state.excimer = PldExcimer(opmode=opmode, waiting=waiting, control=True, mode="HV PGR", hv=21.0)
+    client.calls.clear()
+    with pytest.raises(RuntimeError, match="fire_laser_test refused: the excimer is .*laser_on"):
+        await handler.fire_laser_test(Empty())
+    assert client.calls == [] and handler._current_task is None
 
 
 async def test_fire_laser_test_needs_the_test_open(fake):

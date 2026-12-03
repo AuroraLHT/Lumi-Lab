@@ -69,7 +69,12 @@ class PldHeater(BaseModel):
 class PldMotion(BaseModel):
     target_angle: float | None = None
     target: str = Field("", description="A..F, Clear, or empty between slots")
-    sample_angle: float | None = None
+    sample_angle: float | None = Field(
+        None, description="Degrees from sample_zero (the angle zero_sample set as 0)")
+    sample_zero: float | None = Field(
+        None, description="pld-service's [motion] sample_zero: the stage's raw angle that reads 0 deg "
+                          "(raw = sample_angle + sample_zero, mod 360). None from a pld-service before REA "
+                          "0a3b850. Added by the chamber node, so a recording's start state carries it")
     mask_position: float | None = None
     rheed_gun_x: float | None = None
     axes: dict[str, str] = Field(default_factory=dict, description="axis -> IDLE/MOVING/HOMING/SETTLING/STOPPED")

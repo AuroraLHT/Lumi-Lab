@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: 6e0d53d37081fa78
+# contract_hash: a41e6689e9041b17
 
 """Generated clients for the experiment node."""
 
@@ -376,11 +376,11 @@ class ExperimentDriverClient(CapabilityClient):
         return await self.call("confirm_laser_power", req)  # type: ignore[return-value]
 
     async def begin_laser_test(self) -> Ack:
-        """Start the daily laser test, once a day before the first deposition: closes the sample shutter, turns the carousel to Clear (the energy meter is at the exit port) and runs the excimer in HV mode at 21 kV. Raises a `laser_test` pending confirmation: the person either says yes, and you call fire_laser_test (100 pulses at 1 Hz), or fires the laser themselves. Then confirm_laser_test with the meter's average. Call nothing that moves the carousel in between."""
+        """Start the daily laser test, once a day before the first deposition: closes the sample shutter, turns the carousel to Clear (the energy meter is at the exit port) and runs the excimer in HV mode at 21 kV. Refused, with nothing moved, unless the excimer is ON (chamber.pld.laser_on first). Raises a `laser_test` pending confirmation: the person either says yes, and you call fire_laser_test (100 pulses at 1 Hz), or fires the laser themselves. Then confirm_laser_test with the meter's average. Call nothing that moves the carousel in between."""
         return await self.call("begin_laser_test")  # type: ignore[return-value]
 
     async def fire_laser_test(self) -> TaskAck:
-        """Fire the laser test's 100 pulses at 1 Hz into the meter, after the person said yes; about 100 s. A task: its result carries source_mj, the excimer's average energy while it fired. stop_deposition stops it."""
+        """Fire the laser test's 100 pulses at 1 Hz into the meter, after the person said yes; about 100 s. Refused unless the excimer is ON. A task: its result carries source_mj, the excimer's average energy while it fired. stop_deposition stops it."""
         return await self.call("fire_laser_test")  # type: ignore[return-value]
 
     async def confirm_laser_test(self, req: ConfirmLaserTest) -> LaserTest:

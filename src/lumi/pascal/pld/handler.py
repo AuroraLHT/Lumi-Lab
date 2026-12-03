@@ -56,6 +56,10 @@ from lumi.pascal.pld.proto import pld_pb2 as pb
 
 log = logging.getLogger(__name__)
 
+#: How old the cached [motion] sample_zero may be before a state read asks again: it
+#: changes only through SetSettings (zero_sample, or pld-gui's "Set 0 here").
+SAMPLE_ZERO_EVERY_S = 2.0
+
 
 def _position(r) -> pb.PositionRequest:
     return pb.PositionRequest(position=r.position, wait=r.wait, speed_mm_s=r.speed_mm_s,
@@ -86,6 +90,10 @@ class PldHandler:
         # The bypass speed this node last set, and when (Unix s): the board boots at its
         # default speed, so a move after a board restart sends it again (see _bypass_move).
         self._bypass_rpm: tuple[float, float] | None = None
+        # pld-service's [motion] sample_zero and when it was read (monotonic s): every
+        # state this node hands out carries it, so a recording knows what its angles
+        # are measured from.
+        self._sample_zero: tuple[float | None, float] = (None, -math.inf)
 
     # --- readings -----------------------------------------------------------------
 
@@ -101,11 +109,27 @@ class PldHandler:
                 f"pld-service at {self.client.address} is not answering; the last state "
                 "it sent is stale and is not returned"
             ) from None
-        return self._with_activity(convert.chamber_state(state))
+        return await self._with_activity(convert.chamber_state(state))
 
-    def _with_activity(self, state: PldChamberState) -> PldChamberState:
+    async def _with_activity(self, state: PldChamberState) -> PldChamberState:
         state.activity = self.journal.recent(ON_STATE)
+        state.motion.sample_zero = await self._current_sample_zero()
         return state
+
+    async def _current_sample_zero(self) -> float | None:
+        """[motion] sample_zero, read again once SAMPLE_ZERO_EVERY_S old; None from a
+        pld-service without it (before REA 0a3b850). A failed read keeps the last value."""
+        value, read_at = self._sample_zero
+        if time.monotonic() - read_at < SAMPLE_ZERO_EVERY_S:
+            return value
+        try:
+            reply = await asyncio.to_thread(self.client.settings, 1.0)
+        except PldUnavailable:
+            return value
+        value = next((float(s.value) for s in reply.settings
+                      if (s.section, s.key) == ("motion", "sample_zero")), None)
+        self._sample_zero = (value, time.monotonic())
+        return value
 
     async def recent_activity(self, req: PldActivityQuery) -> PldActivityList:
         return PldActivityList(entries=self.journal.recent(req.limit, req.since_seq),
@@ -133,6 +157,7 @@ class PldHandler:
         raw = round((shown + float(zero)) % 360 * 200) / 200 % 360
         reply = await self._operate("SetSettings", pb.SetSettingsRequest(
             changes=[pb.Setting(section="motion", key="sample_zero", value=f"{raw:g}")]))
+        self._sample_zero = (None, -math.inf)  # the next state reads it again
         if reply.ok:
             reply.message = (f"the substrate's {shown:g} deg is now 0 deg (sample_zero {float(zero):g} -> "
                              f"{raw:g}); {reply.message}")
@@ -144,7 +169,7 @@ class PldHandler:
 
     async def next(self) -> PldChamberState | None:
         state = self.state_monitor.take_new()
-        return self._with_activity(convert.chamber_state(state)) if state is not None else None
+        return await self._with_activity(convert.chamber_state(state)) if state is not None else None
 
     # --- control ------------------------------------------------------------------
 

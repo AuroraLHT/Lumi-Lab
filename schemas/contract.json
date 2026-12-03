@@ -1880,6 +1880,7 @@
                         }
                       ],
                       "default": null,
+                      "description": "Degrees from sample_zero (the angle zero_sample set as 0)",
                       "title": "Sample Angle"
                     },
                     "sample_too_low": {
@@ -1887,6 +1888,19 @@
                       "description": "The sample is below its height threshold (Z sensor; set by hand): the PLC will not move Mask1, and pld-service refuses Mask1 moves and homing until a person raises it",
                       "title": "Sample Too Low",
                       "type": "boolean"
+                    },
+                    "sample_zero": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "pld-service's [motion] sample_zero: the stage's raw angle that reads 0 deg (raw = sample_angle + sample_zero, mod 360). None from a pld-service before REA 0a3b850. Added by the chamber node, so a recording's start state carries it",
+                      "title": "Sample Zero"
                     },
                     "target": {
                       "default": "",
@@ -6838,6 +6852,7 @@
                       }
                     ],
                     "default": null,
+                    "description": "Degrees from sample_zero (the angle zero_sample set as 0)",
                     "title": "Sample Angle"
                   },
                   "sample_too_low": {
@@ -6845,6 +6860,19 @@
                     "description": "The sample is below its height threshold (Z sensor; set by hand): the PLC will not move Mask1, and pld-service refuses Mask1 moves and homing until a person raises it",
                     "title": "Sample Too Low",
                     "type": "boolean"
+                  },
+                  "sample_zero": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "pld-service's [motion] sample_zero: the stage's raw angle that reads 0 deg (raw = sample_angle + sample_zero, mod 360). None from a pld-service before REA 0a3b850. Added by the chamber node, so a recording's start state carries it",
+                    "title": "Sample Zero"
                   },
                   "target": {
                     "default": "",

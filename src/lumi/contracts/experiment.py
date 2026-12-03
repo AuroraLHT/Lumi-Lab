@@ -560,7 +560,8 @@ DRIVER = Capability(
         Op("begin_laser_test", Empty, Ack,
            doc="Start the daily laser test, once a day before the first deposition: "
                "closes the sample shutter, turns the carousel to Clear (the energy meter "
-               "is at the exit port) and runs the excimer in HV mode at 21 kV. Raises a "
+               "is at the exit port) and runs the excimer in HV mode at 21 kV. Refused, "
+               "with nothing moved, unless the excimer is ON (chamber.pld.laser_on first). Raises a "
                "`laser_test` pending confirmation: the person either says yes, and you "
                "call fire_laser_test (100 pulses at 1 Hz), or fires the laser "
                "themselves. Then confirm_laser_test with the meter's average. Call "
@@ -568,7 +569,8 @@ DRIVER = Capability(
            journal=True, timeout_s=MOTION_TIMEOUT_S),
         Op("fire_laser_test", Empty, TaskAck,
            doc="Fire the laser test's 100 pulses at 1 Hz into the meter, after the person "
-               "said yes; about 100 s. A task: its result carries source_mj, the "
+               "said yes; about 100 s. Refused unless the excimer is ON. A task: its result "
+               "carries source_mj, the "
                "excimer's average energy while it fired. stop_deposition stops it.",
            journal=True),
         Op("confirm_laser_test", ConfirmLaserTest, LaserTest,

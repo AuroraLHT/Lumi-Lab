@@ -598,13 +598,15 @@ async def test_zero_sample_calls_the_present_angle_zero_and_moves_nothing(driver
     """REA 0a3b850: after aligning the substrate the agent sets 0 there, so a sequence's
     0 and 180 deg land on the same places of the sample every run."""
     handler, model, service = driver
+    # Every state carries the zero, so a recording's start state says what 0 deg is.
+    assert (await handler.chamber_state(Empty())).motion.sample_zero == 0.0
     assert (await handler.set_sample_position(PldPositionRequest(position=37.5, wait=True))).ok
     reply = await handler.zero_sample(Empty())
     assert reply.ok, reply.message
     assert service.servicer.sample_zero == 37.5 and "37.5 deg is now 0" in reply.message
     assert model.sample_rot.position == pytest.approx(37.5)  # nothing moved
     state = await handler.chamber_state(Empty())
-    assert state.motion.sample_angle == pytest.approx(0.0)
+    assert state.motion.sample_angle == pytest.approx(0.0) and state.motion.sample_zero == 37.5
     # Goals are from the zero now; a second zero adds to the first, on a whole step.
     assert (await handler.set_sample_position(PldPositionRequest(position=180.0, wait=True))).ok
     assert model.sample_rot.position == pytest.approx(217.5)

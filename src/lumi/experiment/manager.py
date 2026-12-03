@@ -97,6 +97,15 @@ LASER_TEST_FLAT_MJ = 0.05
 LASER_TEST_MAX_RATIO = 1.1
 
 
+def _require_excimer_on(excimer, op: str) -> None:
+    """Refuse a laser-test op unless the excimer is ON: off or in standby the trigger
+    train still "fires" its pulses, but nothing reaches the meter."""
+    if excimer.opmode.upper() != "ON" or excimer.waiting:
+        now = f"{excimer.opmode or 'not reporting'}{', switching on' if excimer.waiting else ''}"
+        raise RuntimeError(f"{op} refused: the excimer is {now}, not ON; nothing was changed. "
+                           "Switch it on first (chamber.pld.laser_on), then call this again")
+
+
 def source_from_readings(readings: list[tuple[float, float | None]]) -> tuple[float | None, str]:
     """The source energy from the excimer's (energy, energy setpoint) readings during
     the test train, and why, if it is None.
@@ -1655,13 +1664,19 @@ class BaseExperimentManager:
             return tests[0]
         return None
 
+    async def require_excimer_on(self, op: str) -> None:
+        """Refuse `op` unless the excimer is ON (see `_require_excimer_on`)."""
+        _require_excimer_on((await self.chamber.state()).excimer, op)
+
     async def begin_laser_test(self) -> None:
         """Shutter closed, carousel to Clear (the meter sits at the exit port), excimer
-        in HV mode at LASER_TEST_KV. Then the person either says yes and
+        in HV mode at LASER_TEST_KV. Refused, with nothing moved, unless the excimer is ON:
+        switching it on is laser_on's, not this op's. Then the person either says yes and
         fire_laser_test fires, or fires the laser themselves."""
         if self.chamber.driver != "pld":
             raise RuntimeError("the laser test needs pld-service: under --use-legacy-mi-mode "
                                "the excimer is set on its own PC (use begin_set_laser_power)")
+        await self.require_excimer_on("begin_laser_test")
         await self.chamber.sample_shutter(False)
         await self._await_motor_ready()  # SelectTarget revolves the carousel
         await self.chamber.select_target(pcmd.Targets.Clear)
@@ -1673,11 +1688,12 @@ class BaseExperimentManager:
         runs. Returns its average as source_mj, or None with `source_note` saying why
         the readings were not taken (see `source_from_readings`).
 
-        Refused unless the excimer is still at LASER_TEST_KV in HV mode, as
+        Refused unless the excimer is ON and still at LASER_TEST_KV in HV mode, as
         begin_laser_test left it; fails if the train did not fire all its pulses."""
         if self._laser_test is None:
             raise RuntimeError("no laser test is open: call begin_laser_test first")
         excimer = (await self.chamber.state()).excimer
+        _require_excimer_on(excimer, "fire_laser_test")
         if not excimer.mode.upper().startswith("HV") or excimer.hv is None \
                 or abs(excimer.hv - LASER_TEST_KV) > 0.05:
             raise RuntimeError(

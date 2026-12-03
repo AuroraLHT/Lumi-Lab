@@ -1689,6 +1689,8 @@ class ExperimentHandler:
 
     async def fire_laser_test(self, req: Empty) -> TaskAck:
         self._require_pending("laser_test")
+        # Refused here, not in the task: an excimer that is off fails the call itself.
+        await self.manager.require_excimer_on("fire_laser_test")
         return await self._start_moving_task("fire_laser_test", self.manager.fire_laser_test(), {})
 
     async def confirm_laser_test(self, req: ConfirmLaserTest) -> LaserTest:
