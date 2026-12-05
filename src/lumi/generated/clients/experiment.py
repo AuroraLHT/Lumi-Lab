@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: a41e6689e9041b17
+# contract_hash: e3dfe21ee6a40cf8
 
 """Generated clients for the experiment node."""
 
@@ -316,7 +316,7 @@ class ExperimentDriverClient(CapabilityClient):
         return await self.call("set_pressure_control", req)  # type: ignore[return-value]
 
     async def set_pressure_setpoint(self, req: SetPressureSetpoint) -> PressureControlResult:
-        """The chamber pressure in Torr. Under pld-service it is refused while pressure control is off: set_pressure_control(on=True) first. The setpoint picks the regime (<= 2e-4 low, 3e-3..1 high; between is refused). In the regime control is in, it retargets at once. Otherwise pld-service switches to the regime first, skipping any step already done: MV11 open; to high: MFC1 0, IG1 off, 10 s, MV10 closed; to low: MFC1 0, CDG10 below 3e-3, MV10 open, 10 s, IG1 on (if safe); a closed CV301 is opened first. Control then regulates (state `switching`, then `regulating`). wait=true returns once regulating within `tolerance` of it, and fails if control stops or the setpoint changes meanwhile. Under --use-legacy-mi-mode on the real chamber a person sets it by hand: a `pressure` pending confirmation, resolved with confirm. Read it back with get_current_pressure before heating or growing."""
+        """The chamber pressure in Torr. Under pld-service it is refused while pressure control is off: set_pressure_control(on=True) first. The setpoint picks the regime (<= 2e-4 low, 3e-3..1e-1 high; between and above is refused). In the regime control is in, it retargets at once. Otherwise pld-service switches to the regime first, skipping any step already done: MV11 open; to high: MFC1 0, IG1 off, 10 s, MV10 closed; to low: MFC1 0, CDG10 below 3e-3, MV10 open, 10 s, IG1 on (if safe); a closed CV301 is opened first. Control then regulates (state `switching`, then `regulating`). In the high regime pld-service turns the bypass valve to the setpoint's band (open to 1e-2, middle to 3e-2, close to 1e-1), holding the lower of the old and new setpoints while it turns; a failed turn switches control off. wait=true returns once regulating within `tolerance` of it with the valve steady (bypass_band_state), and fails if control stops or the setpoint changes meanwhile. Under --use-legacy-mi-mode on the real chamber a person sets it by hand: a `pressure` pending confirmation, resolved with confirm. Read it back with get_current_pressure before heating or growing."""
         return await self.call("set_pressure_setpoint", req)  # type: ignore[return-value]
 
     async def initiate_heating_laser(self) -> Ack:

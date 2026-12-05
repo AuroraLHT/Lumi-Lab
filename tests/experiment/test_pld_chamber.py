@@ -852,6 +852,32 @@ async def test_the_setpoint_waits_until_control_regulates_there(fake, monkeypatc
     assert (result.state, result.reading) == ("regulating", 0.097)
 
 
+async def test_the_wait_ends_only_once_the_bypass_valve_is_steady(fake, monkeypatch):
+    # REA 68b9faf: down a band (1e-1 -> 2e-2) the PID already runs on the new, lower
+    # setpoint while the bypass valve turns, so the reading can be there before the valve.
+    import lumi.experiment.manager as manager_module
+    monkeypatch.setattr(manager_module, "PRESSURE_POLL_S", 0.01)
+    handler, client = fake
+    client.state.gas = PldGas(pressure_control=True, pressure_setpoint=0.02, pressure_gauge="CDG10",
+                              pressure_mode="high (PID)", bypass_band="middle",
+                              bypass_band_state="turning to middle (PID on 2.00e-02 Torr)")
+    client.state.pressures = PldPressures(cdg10=0.0201)
+    seen = []
+
+    async def chamber():
+        for band_state in ("settling at middle", "steady at middle"):
+            await asyncio.sleep(0.05)
+            seen.append(band_state)
+            client.state.gas = client.state.gas.model_copy(update={"bypass_band_state": band_state})
+
+    turn = asyncio.create_task(chamber())
+    result = await handler.set_pressure_setpoint(SetPressureSetpoint(pressure=0.02, wait=True))
+    await turn
+    assert seen[-1] == "steady at middle"
+    assert (result.state, result.bypass_band, result.bypass_band_state) == (
+        "regulating", "middle", "steady at middle")
+
+
 async def test_a_setpoint_needing_no_switch_waits_out_a_stale_armed_state(fake, monkeypatch):
     # DRY-FULL-02: armed with the valves already in the high regime, pld-service starts
     # control at once but publishes it at its next poll cycle; the wait read "armed" and

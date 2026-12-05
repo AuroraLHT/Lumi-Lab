@@ -165,6 +165,17 @@ class PldGas(BaseModel):
     pressure_kd: float | None = None
     pressure_table: list[PldFlowPoint] = Field(default_factory=list)
     pressure_switch_step: str = ""
+    #: High regime with pld-service's [pressure] bypass_auto = 1 (REA 7b06047): the bypass
+    #: valve takes a band by the setpoint, open (to 1e-2 Torr), middle (to 3e-2) or close
+    #: (to 1e-1). A setpoint in another band holds the PID on the lower of the old and new
+    #: setpoints while the valve turns, then goes to the new one (REA 68b9faf).
+    bypass_band: str = Field("", description="open, middle or close: where pressure control last turned "
+                                             "the bypass valve; '' = not known or not in use")
+    bypass_band_state: str = Field(
+        "", description="'turning to <band> (PID on <hold> Torr)', 'settling at <band>', 'steady at <band>', "
+                        "'valve not turned to <band>: <why>', 'waiting for the bypass motor ...', or '' when "
+                        "not in use. The pressure is reached only once it starts with 'steady'. A failed or "
+                        "stopped turn switches pressure control off (an interlock event)")
 
     @model_validator(mode="after")
     def _control_state(self) -> "PldGas":
@@ -285,12 +296,13 @@ class PldRheed(BaseModel):
 
 class PldBypass(BaseModel):
     """The bypass-valve stepper (Arduino board) on pld-service's own link, turning the VAT
-    angle valve in MV11's line. Positions, steps and speeds are at the valve (REA db57676):
+    angle valve in MV11's line. Positions, steps and speeds are at the valve (REA 68b9faf):
     full steps, 10000 per valve turn, + toward open; at most 4 valve rpm. pld-service
-    refuses moves unless the board reports firmware 2.7 to 2.11 or 2.13 (2.12 is refused).
+    refuses moves unless the board reports firmware 2.7 to 2.11, 2.13, 2.14 or 2.14-ca
+    (REA 012aba7; 2.12 is refused).
 
     The frame depends on the firmware (see `firmware`):
-    - 2.13: home is the OPEN end, position 0; positions below it are negative and closed is
+    - 2.13 and 2.14: home is the OPEN end, position 0; positions below it are negative and closed is
       about -travel. bypass_move_to takes -travel..0.
     - 2.7 to 2.11: home is the close end, position 0 (250 steps above the close switch; 100
       on 2.9 and later); positions are positive up to open_position.
@@ -299,20 +311,20 @@ class PldBypass(BaseModel):
     present: bool = Field(False, description="The service has a link to the board")
     connected: bool = Field(False, description="The board answered the last poll")
     port: str = ""
-    firmware: str = Field("", description="The board's firmware; 2.13 uses the open-end frame, older the close-end one")
+    firmware: str = Field("", description="The board's firmware; 2.13, 2.14 and 2.14-ca use the open-end frame, older the close-end one")
     state: str = Field("", description="IDLE, MOVE, SEEK_OPEN, BACKOFF_OPEN, SEEK_CLOSE, BACKOFF_CLOSE, JOG (a maintenance jog from "
                                         "pld-gui, firmware 2.8+; it clears homed), SETTLE")
     position: float | None = Field(
-        None, description="Full steps at the valve (10000 per turn), + toward open; on 2.13 0 is the open end "
+        None, description="Full steps at the valve (10000 per turn), + toward open; on 2.13+ 0 is the open end "
                            "and closed is about -travel. None right after a board reset or a lost link")
     homed: bool = Field(
         False, description="Position 0 is known: the open end on 2.13, else 250 steps above the close switch "
                            "(100 on 2.9+). False after a board reset, a lost link or a maintenance jog, and "
                            "bypass_move_to is refused until bypass_home")
     open_position: float | None = Field(
-        None, description="The open end, where bypass_open_fully parks (homed); about 0 on 2.13. None = not known")
+        None, description="The open end, where bypass_open_fully parks (homed); about 0 on 2.13+. None = not known")
     open_fraction: float | None = Field(
-        None, description="How far open, from pld-service: 0 = closed, 1 = open. On 2.13 (position + travel) "
+        None, description="How far open, from pld-service: 0 = closed, 1 = open. On 2.13+ (position + travel) "
                            "/ travel, None until homed with a calibrated travel; before, position / open_position, "
                            "None unless homed and both known")
     close_switch: bool = False
@@ -337,24 +349,29 @@ class PldBypass(BaseModel):
         False, description="[bypass] motion = 1 (the default again since REA 5cf0270). False: home, "
                            "open-fully, move-to and move-by are refused; stop, release and set-speed still work")
     soft_close: float | None = Field(
-        None, description="2.13: the soft close stop offset, steps (0 = off); None on older firmware")
+        None, description="2.13+: the soft close stop offset, steps (0 = off); None on older firmware")
     travel: float | None = Field(
-        None, description="2.13: the calibrated open-to-close travel, steps (0 = not calibrated); closed is "
+        None, description="2.13+: the calibrated open-to-close travel, steps (0 = not calibrated); closed is "
                            "position -travel. None on older firmware")
     drift: float | None = Field(
-        None, description="2.13: the last measured drift, steps, at an open or close homing; None = none yet")
+        None, description="2.13+: the last measured drift, steps, at an open or close homing; None = none yet")
     drift_alarm: bool = Field(
-        False, description="2.13: |drift| over 250 steps at the last homing at either end; cleared by a later one "
+        False, description="2.13+: |drift| over 250 steps at the last homing at either end; cleared by a later one "
                            "within the limit")
-    last_alarm: str = Field("", description="2.13: the last 'EVT ALARM ...' line; '' = none since pld-service started")
+    last_alarm: str = Field("", description="2.13+: the last 'EVT ALARM ...' line; '' = none since pld-service started")
     last_travel: str = Field(
-        "", description="2.13: the last travel calibration's line, 'EVT TRAVEL steps=<n> prev=<old>' or 'EVT TRAVEL aborted'")
-    travels_ended: int = Field(0, description="2.13: counts the travel calibrations' end lines")
+        "", description="2.13+: the last travel calibration's line, 'EVT TRAVEL steps=<n> prev=<old>' or 'EVT TRAVEL aborted'")
+    travels_ended: int = Field(0, description="2.13+: counts the travel calibrations' end lines")
     approach: str = Field(
         "", description="How bypass_move_to approaches now: 'direct', 'from below (MC, then up)' (before 2.13) "
                         "or 'from above (MO, then down)' (2.13)")
     close_pos: float | None = Field(
-        None, description="2.13: where the last close-end measurement parked (about -travel); None = none")
+        None, description="2.13+: where the last close-end measurement parked (about -travel); None = none")
+    close_alarm: bool = Field(
+        False, description="2.14-ca (the close-alarm variant): the close switch was pressed during a move (the "
+                           "move goes on); latched until the next MO or MK. On 2.14-ca travel and close_pos are "
+                           "the close end set by hand (MK), MC is a plain move there and soft_close is 0. False "
+                           "on other firmware")
 
 
 class PldSequenceStatus(BaseModel):

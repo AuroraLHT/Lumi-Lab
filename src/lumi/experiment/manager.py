@@ -919,6 +919,7 @@ class BaseExperimentManager:
             setpoint = None
         return {"state": gas.pressure_control_state, "setpoint": setpoint,
                 "gauge": gas.pressure_gauge, "mode": gas.pressure_mode,
+                "bypass_band": gas.bypass_band, "bypass_band_state": gas.bypass_band_state,
                 "reading": reading, "message": message}
 
     async def _wait_for_pressure(self, torr: float, tolerance: float, timeout_s: float,
@@ -932,12 +933,18 @@ class BaseExperimentManager:
                                    f"{torr:.3g} Torr: the reading is {reading}")
             if setpoint is None or not math.isclose(setpoint, torr, rel_tol=1e-6):
                 raise RuntimeError(f"the setpoint changed to {setpoint} while waiting for {torr:.3g} Torr")
-            if state == "regulating" and reading and abs(reading / torr - 1) <= tolerance:
+            # With the bypass valve turned by band, the pressure first holds the lower
+            # setpoint while the valve turns: reached only once the valve is steady.
+            band_state = result["bypass_band_state"]
+            if (state == "regulating" and reading and abs(reading / torr - 1) <= tolerance
+                    and (not band_state or band_state.startswith("steady"))):
                 return result
             if time.monotonic() > deadline:
                 raise RuntimeError(
                     f"pressure not within {tolerance:.0%} of {torr:.3g} Torr after {timeout_s:g} s "
-                    f"({state}, {result['mode']}, reading {reading}); control is left as it is")
+                    f"({state}, {result['mode']}, reading {reading}"
+                    + (f", bypass valve {band_state}" if band_state else "")
+                    + "); control is left as it is")
             await asyncio.sleep(PRESSURE_POLL_S)
 
     async def start_mi_logging(self, interval_s: int = 1, file_name: str | None = None) -> tuple[str, int]:

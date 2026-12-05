@@ -678,7 +678,7 @@ class SetMfcControl(BaseModel):
 
 
 class SetPressureSetpoint(BaseModel):
-    #: Torr. pld-service picks the regime from it (<= 2e-4 low, 3e-3..1 high).
+    #: Torr. pld-service picks the regime from it (<= 2e-4 low, 3e-3..1e-1 high).
     pressure: float
     #: Return only once control regulates within `tolerance` of it (a regime switch and
     #: the settling can take minutes), else as soon as pld-service has taken it.
@@ -704,6 +704,10 @@ class PressureControlResult(BaseModel):
     gauge: str = ""
     #: pld-service's pressure_mode, e.g. "switching to high" or "high (PID)".
     mode: str = ""
+    #: High regime: the bypass valve's band (open, middle, close) and what it is doing,
+    #: e.g. "turning to close (PID on 2e-02 Torr)" or "steady at close"; "" when not in use.
+    bypass_band: str = ""
+    bypass_band_state: str = ""
     #: The control gauge's reading, Torr.
     reading: float | None = None
     #: pld-service's reply: what it did, e.g. the regime switch's plan.
