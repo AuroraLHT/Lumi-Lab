@@ -39,10 +39,21 @@ class StorageRequest(BaseModel):
     #: storage.tiering.start_floor); nothing stops at this time. None = the configured
     #: default (storage.tiering.default_expected_duration_s, 2 h).
     expected_duration_s: float | None = Field(default=None, gt=0, le=7 * 86400)
+    #: Time-lapse: keep one camera frame (and detection pattern) every this many
+    #: seconds; 0 = every frame up to the 5 fps cap. Changed during the recording by
+    #: set_frame_interval.
+    frame_interval_s: float = Field(default=0.0, ge=0, le=3600)
     #: What the caller knows that storage cannot ask anyone for: the experiment
     #: driver puts the project, substrate, sample, pixel and task here. Stored as JSON
     #: in /meta/experiment.
     context: dict = {}
+
+
+class FrameInterval(BaseModel):
+    interval_s: float = Field(
+        ge=0, le=3600, description="Keep one camera frame (and detection pattern) every this many "
+                                   "seconds (time-lapse, e.g. 600 for one every 10 min); 0 = every "
+                                   "frame up to the 5 fps cap")
 
 
 class RecordingEventIn(BaseModel):
@@ -117,6 +128,11 @@ class StorageReadout(BaseModel):
     #: A write in the recording in progress failed for lack of space; that data is
     #: lost, the recording goes on.
     disk_full: bool = False
+    #: The recording in progress is paused (pause_recording): no frames, detections
+    #: or integrations kept; events and the chamber log still are.
+    paused: bool = False
+    #: The recording in progress keeps a frame every this many seconds (0 = all).
+    frame_interval_s: float = 0.0
     # There is deliberately no frame counter here. `n_frames` used to be declared and
     # never assigned, so every heartbeat advertised a number that was always null and
     # every client had to write code for a value that never arrived.

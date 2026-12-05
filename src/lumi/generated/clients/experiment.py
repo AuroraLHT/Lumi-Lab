@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: 1cca6f749890c70d
+# contract_hash: 41f0b765e6f075aa
 
 """Generated clients for the experiment node."""
 
@@ -19,7 +19,7 @@ from lumi.base.mq import CapabilityClient
 from lumi.contracts.experiment import DRIVER
 from lumi.contracts.payloads.chamber import LogEntry
 from lumi.contracts.payloads.common import Ack, Empty
-from lumi.contracts.payloads.experiment import AddMeasurement, AddRheedBox, Anneal, AttachMeasurementFile, AutoAlignMaskCenter, BeginSetLaserPower, CancelTask, CancelTaskResult, CenterMaskPos, CheckLogging, CheckMiMode, ConfirmCenterMask, ConfirmLaserPower, ConfirmLaserTest, ConfirmMaskCenter, ConfirmProceed, CoolDown, CurrentSubstrateResponse, CurrentTarget, EndStorage, ExperimentId, ExperimentInfo, ExperimentList, ExperimentRecordId, ExperimentState, FinishCurrentPixel, FinishExperimentRecord, FinishRheedOn, GetSequence, GrowthId, GrowthInfo, GrowthList, LaserPowerResult, LaserSettings, LaserTest, LaserTestList, ListExperiments, ListGrowths, ListLaserTests, ListMeasurements, ListQuery, ListRecords, ListSamples, ListSequences, ListSnapshots, ListSteps, ListSubstrates, LoggingAlive, LoggingStatus, MaskAlignResult, MaskPosition, MeasurementFileId, MeasurementFileInfo, MeasurementId, MeasurementInfo, MeasurementList, MfcQuery, MfcStatus, MiModeStatus, MotorFree, MoveMask, MoveTo, PendingStatus, PerformDeposition, PerformPreablation, PixelCheckStatus, PixelIndex, PixelMoveResult, PressureControlResult, PressureReading, ProjectId, ProjectInfo, ProjectList, PumpStatus, RecordId, RecordInfo, RecordList, RegisterProject, RegisterSubstrate, RemoveRheedBox, ReopenPosition, ReopenResult, ResolvePixelCheck, ResumeSubstrate, RetireExperiment, RetireGrowth, RetireMeasurement, RetireMeasurementFile, RetireProject, RetireRecord, RetireSnapshot, RetireSubstrate, RheedBoxResult, RheedGunResult, RheedOn, RunSequence, SampleAngle, SampleDetail, SampleId, SampleInfo, SampleList, SaveSequence, SequenceInfo, SequenceList, SequenceRef, SetLaserEnergy, SetLaserHv, SetMfcControl, SetMfcFlow, SetPressureControl, SetPressureSetpoint, SetRheedGain, SetTarget, SetTargetPreablation, SnapshotId, SnapshotInfo, SnapshotList, StartMiLogging, StartStorage, StepList, StopDeposition, StopDepositionResult, StorageResult, SubstrateId, SubstrateInfo, SubstrateList, TakeSnapshot, TargetId, TargetMap, TargetName, TargetPreablation, TargetPreablationList, TaskAck, TaskEvent, TemperatureReading, ToTemperature, TurnOffHeatingLaser, UpdateExperiment, UpdateGrowth, UpdateMeasurement, UpdateProject, UpdateRecord, UpdateSample, UpdateSubstrate, ValveStatus
+from lumi.contracts.payloads.experiment import AddMeasurement, AddRheedBox, Anneal, AttachMeasurementFile, AutoAlignMaskCenter, BeginSetLaserPower, CancelTask, CancelTaskResult, CenterMaskPos, CheckLogging, CheckMiMode, ConfirmCenterMask, ConfirmLaserPower, ConfirmLaserTest, ConfirmMaskCenter, ConfirmProceed, CoolDown, CurrentSubstrateResponse, CurrentTarget, EndStorage, ExperimentId, ExperimentInfo, ExperimentList, ExperimentRecordId, ExperimentState, FinishCurrentPixel, FinishExperimentRecord, FinishRheedOn, GetSequence, GrowthId, GrowthInfo, GrowthList, LaserPowerResult, LaserSettings, LaserTest, LaserTestList, ListExperiments, ListGrowths, ListLaserTests, ListMeasurements, ListQuery, ListRecords, ListSamples, ListSequences, ListSnapshots, ListSteps, ListSubstrates, LoggingAlive, LoggingStatus, MaskAlignResult, MaskPosition, MeasurementFileId, MeasurementFileInfo, MeasurementId, MeasurementInfo, MeasurementList, MfcQuery, MfcStatus, MiModeStatus, MotorFree, MoveMask, MoveTo, PendingStatus, PerformDeposition, PerformPreablation, PixelCheckStatus, PixelIndex, PixelMoveResult, PressureControlResult, PressureReading, ProjectId, ProjectInfo, ProjectList, PumpStatus, RecordId, RecordInfo, RecordList, RegisterProject, RegisterSubstrate, RemoveRheedBox, ReopenPosition, ReopenResult, ResolvePixelCheck, ResumeSubstrate, RetireExperiment, RetireGrowth, RetireMeasurement, RetireMeasurementFile, RetireProject, RetireRecord, RetireSnapshot, RetireSubstrate, RheedBoxResult, RheedGunResult, RheedOn, RheedStandby, RunSequence, SampleAngle, SampleDetail, SampleId, SampleInfo, SampleList, SaveSequence, SequenceInfo, SequenceList, SequenceRef, SetLaserEnergy, SetLaserHv, SetMfcControl, SetMfcFlow, SetPressureControl, SetPressureSetpoint, SetRheedGain, SetStorageFrameInterval, SetTarget, SetTargetPreablation, SnapshotId, SnapshotInfo, SnapshotList, StartMiLogging, StartStorage, StepList, StopDeposition, StopDepositionResult, StorageResult, SubstrateId, SubstrateInfo, SubstrateList, TakeSnapshot, TargetId, TargetMap, TargetName, TargetPreablation, TargetPreablationList, TaskAck, TaskEvent, TemperatureReading, ToTemperature, TurnOffHeatingLaser, UpdateExperiment, UpdateGrowth, UpdateMeasurement, UpdateProject, UpdateRecord, UpdateSample, UpdateSubstrate, ValveStatus
 
 
 class ExperimentDriverClient(CapabilityClient):
@@ -291,6 +291,14 @@ class ExperimentDriverClient(CapabilityClient):
         """End rheed_on's open emission search: the filament stays at filament_ma (one of the tried steps; left out, where it is), then focus and deflection. With judge person, at the step the person named."""
         return await self.call("finish_rheed_on", req)  # type: ignore[return-value]
 
+    async def rheed_standby(self, req: RheedStandby) -> RheedGunResult:
+        """Spare the RHEED filament during a long gap with nothing to watch (pld driver only): HV, focus and deflection stay on and the filament comes down into 1000..1500 mA, so the emission drops to about 1-2 uA. With filament_ma it goes there; without, it steps down from 1500 mA, 50 mA at a time, until the emission is at most 2 uA (1000 mA at the lowest; the message says if it is still above). The working current is kept for rheed_resume; called again in standby it only moves the standby current. Refused while the gun is not on or an emission search is open; rheed_on is refused in standby. Added to the recording as a rheed_standby event. Yours or the operator's call: nothing puts the gun in standby by itself."""
+        return await self.call("rheed_standby", req)  # type: ignore[return-value]
+
+    async def rheed_resume(self) -> RheedGunResult:
+        """Back from rheed_standby: the filament to the working current it had, then the emission (and RHEED intensity) read there, beside the emission before standby. The beam returns as the filament rises (pld-service ramps 30 mA/s), so resume a minute before the next fire. A rheed_resume event in the recording."""
+        return await self.call("rheed_resume")  # type: ignore[return-value]
+
     async def rheed_off(self) -> RheedGunResult:
         """Switch the RHEED gun's HV and filament off, ramped (pld-service's rheed_all_off_gentle; pld driver only): about two minutes from full. The normal way off at the end of a substrate."""
         return await self.call("rheed_off")  # type: ignore[return-value]
@@ -350,6 +358,18 @@ class ExperimentDriverClient(CapabilityClient):
     async def end_storage(self, req: EndStorage) -> StorageResult:
         """Call driver.end_storage."""
         return await self.call("end_storage", req)  # type: ignore[return-value]
+
+    async def pause_storage(self) -> StorageResult:
+        """Pause the recording without ending it: no RHEED frames, detections or integrations are kept until resume_storage, while events and the chamber log go on (the timeline stays whole). For a stretch with nothing to watch; the growth goes on. Marked in the recording (recording_paused)."""
+        return await self.call("pause_storage")  # type: ignore[return-value]
+
+    async def resume_storage(self) -> StorageResult:
+        """Keep everything again after pause_storage (recording_resumed)."""
+        return await self.call("resume_storage")  # type: ignore[return-value]
+
+    async def set_storage_frame_interval(self, req: SetStorageFrameInterval) -> StorageResult:
+        """Time-lapse for the recording in progress: keep one RHEED frame every interval_s seconds (from a few s up to 600 = one every 10 min) during a long wait, then 0 for every frame again before the next fire. Integrations, the log and events keep their full rate, so the analysis lines the sparse frames up with them. Marked in the recording (frame_interval). start_storage takes frame_interval_s to start in time-lapse."""
+        return await self.call("set_storage_frame_interval", req)  # type: ignore[return-value]
 
     async def finish_experiment_record(self, req: FinishExperimentRecord) -> ExperimentRecordId:
         """Write the older experiment row for a deposition, with the conditions given. The growth record itself (list_growths) is written by the driver as it fires and needs nothing from this; the row is kept, and linked to the growth layer it describes, while clients move over to growths."""

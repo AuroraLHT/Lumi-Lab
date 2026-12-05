@@ -129,6 +129,8 @@ from lumi.contracts.payloads.experiment import (
     RheedGunResult,
     RheedSearch,
     RheedOn,
+    RheedStandby,
+    SetStorageFrameInterval,
     PageInfo,
     PendingConfirmation,
     PendingStatus,
@@ -1042,6 +1044,12 @@ class ExperimentHandler:
     async def finish_rheed_on(self, req: FinishRheedOn) -> RheedGunResult:
         return await self._rheed_op(self.manager.rheed_finish(req.filament_ma))
 
+    async def rheed_standby(self, req: RheedStandby) -> RheedGunResult:
+        return await self._rheed_op(self.manager.rheed_standby(req.filament_ma))
+
+    async def rheed_resume(self, req: Empty) -> RheedGunResult:
+        return await self._rheed_op(self.manager.rheed_resume())
+
     async def rheed_off(self, req: Empty) -> RheedGunResult:
         return await self._rheed_op(self.manager.rheed_off())
 
@@ -1210,9 +1218,18 @@ class ExperimentHandler:
             save_frame=req.save_frame, save_ai=req.save_ai, save_log=req.save_log,
             save_integration=req.save_integration, force_rewrite=req.force_rewrite,
             rheed_energy_kev=req.rheed_energy_kev, note=req.note,
-            operator=req.operator or current_actor.get(),
+            operator=req.operator or current_actor.get(), frame_interval_s=req.frame_interval_s,
         )
         return StorageResult(**result)
+
+    async def pause_storage(self, req: Empty) -> StorageResult:
+        return StorageResult(**await self.manager.pause_storage())
+
+    async def resume_storage(self, req: Empty) -> StorageResult:
+        return StorageResult(**await self.manager.resume_storage())
+
+    async def set_storage_frame_interval(self, req: SetStorageFrameInterval) -> StorageResult:
+        return StorageResult(**await self.manager.set_storage_frame_interval(req.interval_s))
 
     async def end_storage(self, req: EndStorage) -> StorageResult:
         result = await self.manager.end_storage(req.is_dryrun)

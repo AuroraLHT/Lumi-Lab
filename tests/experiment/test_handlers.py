@@ -159,6 +159,18 @@ class FakeStorage:
         self.events.append(req)
         return StorageStatus(ok=True, message="")
 
+    async def pause_recording(self) -> StorageStatus:
+        self.events.append("paused")
+        return StorageStatus(ok=True, message="paused")
+
+    async def resume_recording(self) -> StorageStatus:
+        self.events.append("resumed")
+        return StorageStatus(ok=True, message="resumed")
+
+    async def set_frame_interval(self, req) -> StorageStatus:
+        self.events.append(("interval", req.interval_s))
+        return StorageStatus(ok=True, message=f"keeping a frame every {req.interval_s:g} s")
+
 
 @pytest.fixture
 async def handler(tmp_path):
@@ -747,6 +759,19 @@ async def test_start_storage_falls_back_to_project_name_with_no_sample_loaded(ha
     result = await handler.start_storage(StartStorage(project_name="demo"))
 
     assert result.storage_name == f"demo_{result.record_uuid}"
+
+
+async def test_a_recording_pauses_and_goes_time_lapse_through_the_experiment_ops(handler):
+    from lumi.contracts.payloads.experiment import SetStorageFrameInterval, StartStorage
+
+    storage = handler.manager.storage
+    started = await handler.start_storage(StartStorage(project_name="demo", frame_interval_s=30))
+    assert storage.requests[-1].frame_interval_s == 30
+    assert (await handler.pause_storage(Empty())).ok
+    assert (await handler.resume_storage(Empty())).ok
+    result = await handler.set_storage_frame_interval(SetStorageFrameInterval(interval_s=600))
+    assert result.ok and result.storage_name == started.storage_name
+    assert storage.events[-3:] == ["paused", "resumed", ("interval", 600.0)]
 
 
 # --- bookkeeping corrections ---------------------------------------------------

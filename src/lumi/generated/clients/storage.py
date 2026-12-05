@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: 1cca6f749890c70d
+# contract_hash: 41f0b765e6f075aa
 
 """Generated clients for the storage node."""
 
@@ -18,7 +18,7 @@ from aio_pika.abc import AbstractChannel, AbstractExchange
 from lumi.base.mq import CapabilityClient
 from lumi.contracts.storage import ARCHIVE, STORAGE
 from lumi.contracts.payloads.common import Empty
-from lumi.contracts.payloads.storage import ArchiveState, ListRecordings, RecordingDetection, RecordingDetectionQuery, RecordingDetections, RecordingDetectionsQuery, RecordingEventIn, RecordingEvents, RecordingEventsQuery, RecordingFrameMeta, RecordingFrameQuery, RecordingInfo, RecordingIntegration, RecordingIntegrationQuery, RecordingJpegMeta, RecordingJpegQuery, RecordingList, RecordingLog, RecordingLogQuery, RecordingName, StorageRequest, StorageState, StorageStatus
+from lumi.contracts.payloads.storage import ArchiveState, FrameInterval, ListRecordings, RecordingDetection, RecordingDetectionQuery, RecordingDetections, RecordingDetectionsQuery, RecordingEventIn, RecordingEvents, RecordingEventsQuery, RecordingFrameMeta, RecordingFrameQuery, RecordingInfo, RecordingIntegration, RecordingIntegrationQuery, RecordingJpegMeta, RecordingJpegQuery, RecordingList, RecordingLog, RecordingLogQuery, RecordingName, StorageRequest, StorageState, StorageStatus
 
 
 class StorageStorageClient(CapabilityClient):
@@ -50,6 +50,18 @@ class StorageStorageClient(CapabilityClient):
     async def add_recording_event(self, req: RecordingEventIn) -> StorageStatus:
         """Add an event to the recording in progress (its /events): a task starting or ending, an operator's note. Refused when nothing is recording."""
         return await self.call("add_recording_event", req)  # type: ignore[return-value]
+
+    async def pause_recording(self) -> StorageStatus:
+        """Pause the recording in progress without closing it: no camera frames, detections or RHEED integrations are kept until resume_recording; events and the chamber log still are, so the timeline has no gap. A recording_paused event marks it. Refused when nothing is recording."""
+        return await self.call("pause_recording")  # type: ignore[return-value]
+
+    async def resume_recording(self) -> StorageStatus:
+        """Keep everything again after pause_recording (recording_resumed event)."""
+        return await self.call("resume_recording")  # type: ignore[return-value]
+
+    async def set_frame_interval(self, req: FrameInterval) -> StorageStatus:
+        """Time-lapse: keep one camera frame (and detection pattern) every interval_s seconds, e.g. 600 during a long wait; 0 = every frame again (up to 5 fps). Integrations, detections' boxes, the log and events keep their full rate. A frame_interval event marks each change."""
+        return await self.call("set_frame_interval", req)  # type: ignore[return-value]
 
     async def get_state(self) -> StorageState:  # type: ignore[override]
         """The server's current state, typed."""

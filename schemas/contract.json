@@ -21928,6 +21928,19 @@
                   "additionalProperties": true,
                   "title": "Settings",
                   "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
                 }
               },
               "required": [
@@ -22011,6 +22024,19 @@
                   "additionalProperties": true,
                   "title": "Settings",
                   "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
                 }
               },
               "required": [
@@ -22107,6 +22133,224 @@
                   "additionalProperties": true,
                   "title": "Settings",
                   "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
+                }
+              },
+              "required": [
+                "message"
+              ],
+              "title": "RheedGunResult",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "rheed_standby",
+            "request": {
+              "properties": {
+                "filament_ma": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "The standby filament current, mA, within 1000..1500; None = step down from 1500 mA, 50 mA at a time, until the emission is at most 2 uA",
+                  "title": "Filament Ma"
+                }
+              },
+              "title": "RheedStandby",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "emission_steps": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Emission Steps",
+                  "type": "array"
+                },
+                "filament_ma": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Filament Ma"
+                },
+                "gun": {
+                  "additionalProperties": true,
+                  "title": "Gun",
+                  "type": "object"
+                },
+                "judge": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Judge"
+                },
+                "message": {
+                  "title": "Message",
+                  "type": "string"
+                },
+                "saturation": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Saturation"
+                },
+                "searching": {
+                  "default": false,
+                  "title": "Searching",
+                  "type": "boolean"
+                },
+                "settings": {
+                  "additionalProperties": true,
+                  "title": "Settings",
+                  "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
+                }
+              },
+              "required": [
+                "message"
+              ],
+              "title": "RheedGunResult",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "rheed_resume",
+            "request": {
+              "description": "No payload. Used for ops that take or return nothing.",
+              "properties": {},
+              "title": "Empty",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "emission_steps": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Emission Steps",
+                  "type": "array"
+                },
+                "filament_ma": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Filament Ma"
+                },
+                "gun": {
+                  "additionalProperties": true,
+                  "title": "Gun",
+                  "type": "object"
+                },
+                "judge": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Judge"
+                },
+                "message": {
+                  "title": "Message",
+                  "type": "string"
+                },
+                "saturation": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Saturation"
+                },
+                "searching": {
+                  "default": false,
+                  "title": "Searching",
+                  "type": "boolean"
+                },
+                "settings": {
+                  "additionalProperties": true,
+                  "title": "Settings",
+                  "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
                 }
               },
               "required": [
@@ -22190,6 +22434,19 @@
                   "additionalProperties": true,
                   "title": "Settings",
                   "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
                 }
               },
               "required": [
@@ -22772,6 +23029,13 @@
                   "title": "Force Rewrite",
                   "type": "boolean"
                 },
+                "frame_interval_s": {
+                  "default": 0.0,
+                  "maximum": 3600,
+                  "minimum": 0,
+                  "title": "Frame Interval S",
+                  "type": "number"
+                },
                 "is_dryrun": {
                   "default": false,
                   "title": "Is Dryrun",
@@ -22916,6 +23180,211 @@
                 }
               },
               "title": "EndStorage",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "record_uuid": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Record Uuid"
+                },
+                "storage_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Storage Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageResult",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "pause_storage",
+            "request": {
+              "description": "No payload. Used for ops that take or return nothing.",
+              "properties": {},
+              "title": "Empty",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "record_uuid": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Record Uuid"
+                },
+                "storage_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Storage Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageResult",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "resume_storage",
+            "request": {
+              "description": "No payload. Used for ops that take or return nothing.",
+              "properties": {},
+              "title": "Empty",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "record_uuid": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Record Uuid"
+                },
+                "storage_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Storage Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageResult",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "set_storage_frame_interval",
+            "request": {
+              "properties": {
+                "interval_s": {
+                  "description": "Keep one RHEED frame every this many seconds (e.g. 600 = one every 10 min during a long wait); 0 = every frame again",
+                  "maximum": 3600,
+                  "minimum": 0,
+                  "title": "Interval S",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "interval_s"
+              ],
+              "title": "SetStorageFrameInterval",
               "type": "object"
             },
             "request_codec": "json",
@@ -27234,6 +27703,7 @@
             "move_mask_to_position": "experiment.driver.req.move_mask_to_position",
             "move_rheed_to_position": "experiment.driver.req.move_rheed_to_position",
             "pause_sequence": "experiment.driver.req.pause_sequence",
+            "pause_storage": "experiment.driver.req.pause_storage",
             "perform_deposition": "experiment.driver.req.perform_deposition",
             "perform_preablation": "experiment.driver.req.perform_preablation",
             "register_project": "experiment.driver.req.register_project",
@@ -27242,6 +27712,7 @@
             "reopen_position": "experiment.driver.req.reopen_position",
             "resolve_pixel_check": "experiment.driver.req.resolve_pixel_check",
             "resume_sequence": "experiment.driver.req.resume_sequence",
+            "resume_storage": "experiment.driver.req.resume_storage",
             "resume_substrate": "experiment.driver.req.resume_substrate",
             "retire_experiment": "experiment.driver.req.retire_experiment",
             "retire_growth": "experiment.driver.req.retire_growth",
@@ -27254,6 +27725,8 @@
             "rheed_emission_step_up": "experiment.driver.req.rheed_emission_step_up",
             "rheed_off": "experiment.driver.req.rheed_off",
             "rheed_on": "experiment.driver.req.rheed_on",
+            "rheed_resume": "experiment.driver.req.rheed_resume",
+            "rheed_standby": "experiment.driver.req.rheed_standby",
             "rotate_sample_by": "experiment.driver.req.rotate_sample_by",
             "rotate_sample_to": "experiment.driver.req.rotate_sample_to",
             "run_sequence": "experiment.driver.req.run_sequence",
@@ -27267,6 +27740,7 @@
             "set_pressure_control": "experiment.driver.req.set_pressure_control",
             "set_pressure_setpoint": "experiment.driver.req.set_pressure_setpoint",
             "set_rheed_gain": "experiment.driver.req.set_rheed_gain",
+            "set_storage_frame_interval": "experiment.driver.req.set_storage_frame_interval",
             "set_target": "experiment.driver.req.set_target",
             "set_target_preablation": "experiment.driver.req.set_target_preablation",
             "show_available_targets": "experiment.driver.req.show_available_targets",
@@ -33798,6 +34272,13 @@
                   "title": "Force Rewrite",
                   "type": "boolean"
                 },
+                "frame_interval_s": {
+                  "default": 0.0,
+                  "maximum": 3600,
+                  "minimum": 0,
+                  "title": "Frame Interval S",
+                  "type": "number"
+                },
                 "note": {
                   "anyOf": [
                     {
@@ -34054,6 +34535,175 @@
               "type": "object"
             },
             "response_codec": "json"
+          },
+          {
+            "name": "pause_recording",
+            "request": {
+              "description": "No payload. Used for ops that take or return nothing.",
+              "properties": {},
+              "title": "Empty",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "project_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Project Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageStatus",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "resume_recording",
+            "request": {
+              "description": "No payload. Used for ops that take or return nothing.",
+              "properties": {},
+              "title": "Empty",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "project_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Project Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageStatus",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "set_frame_interval",
+            "request": {
+              "properties": {
+                "interval_s": {
+                  "description": "Keep one camera frame (and detection pattern) every this many seconds (time-lapse, e.g. 600 for one every 10 min); 0 = every frame up to the 5 fps cap",
+                  "maximum": 3600,
+                  "minimum": 0,
+                  "title": "Interval S",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "interval_s"
+              ],
+              "title": "FrameInterval",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "project_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Project Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageStatus",
+              "type": "object"
+            },
+            "response_codec": "json"
           }
         ],
         "routing_keys": {
@@ -34062,6 +34712,9 @@
           "request_pattern": "storage.storage.req.*",
           "requests": {
             "add_recording_event": "storage.storage.req.add_recording_event",
+            "pause_recording": "storage.storage.req.pause_recording",
+            "resume_recording": "storage.storage.req.resume_recording",
+            "set_frame_interval": "storage.storage.req.set_frame_interval",
             "start_recording": "storage.storage.req.start_recording",
             "stop_recording": "storage.storage.req.stop_recording"
           },
@@ -34274,6 +34927,11 @@
               "title": "Format Version",
               "type": "integer"
             },
+            "frame_interval_s": {
+              "default": 0.0,
+              "title": "Frame Interval S",
+              "type": "number"
+            },
             "frames_paused": {
               "default": false,
               "title": "Frames Paused",
@@ -34305,6 +34963,11 @@
               ],
               "default": null,
               "title": "Path"
+            },
+            "paused": {
+              "default": false,
+              "title": "Paused",
+              "type": "boolean"
             },
             "project_name": {
               "anyOf": [

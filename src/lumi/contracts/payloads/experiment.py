@@ -724,6 +724,12 @@ class FinishRheedOn(BaseModel):
         None, description="The filament current to stay at: one of the tried steps; None = where it is")
 
 
+class RheedStandby(BaseModel):
+    filament_ma: float | None = Field(
+        None, description="The standby filament current, mA, within 1000..1500; None = step down from "
+                          "1500 mA, 50 mA at a time, until the emission is at most 2 uA")
+
+
 class RheedGunResult(BaseModel):
     message: str
     #: The gun's readbacks at the end (filament_ma, hv_kv, emission_ua, focus_ma, x_ma, y_ma, on flags).
@@ -740,6 +746,9 @@ class RheedGunResult(BaseModel):
     searching: bool = False
     #: Who judges (judged) the search: agent, person or rule.
     judge: str | None = None
+    #: rheed_standby: the standby (filament_ma, emission_ua, working_ma,
+    #: working_emission_ua, since); None after rheed_resume.
+    standby: dict | None = None
 
 
 class AddRheedBox(BaseModel):
@@ -866,6 +875,15 @@ class StartStorage(BaseModel):
     #: identity, as the journal records it).
     note: str | None = Field(default=None, max_length=4000)
     operator: str | None = Field(default=None, max_length=200)
+    #: Time-lapse from the start: a frame kept every this many seconds; 0 = all
+    #: (up to 5 fps). set_storage_frame_interval changes it during the recording.
+    frame_interval_s: float = Field(default=0.0, ge=0, le=3600)
+
+
+class SetStorageFrameInterval(BaseModel):
+    interval_s: float = Field(
+        ge=0, le=3600, description="Keep one RHEED frame every this many seconds (e.g. 600 = one "
+                                   "every 10 min during a long wait); 0 = every frame again")
 
 
 class StorageResult(BaseModel):

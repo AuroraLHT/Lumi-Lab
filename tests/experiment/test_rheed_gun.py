@@ -417,3 +417,65 @@ def test_frame_intensity_from_the_pixel_spread_alone():
     unknown = frame_intensity([np.full((4, 4), 300, dtype=np.uint16)])
     assert (unknown["rheed_full_scale"], unknown["rheed_headroom"], unknown["rheed_clipped_px"]) == (None, None, None)
     assert frame_intensity([]) is None
+
+
+class StandbyGun(FakeGun):
+    """The emission falls off below 1500 mA: 4 uA there, 1 uA less per 50 mA."""
+
+    async def state(self) -> PldChamberState:
+        state = await super().state()
+        r = self.r
+        if r.filament_on and r.hv_on and r.filament_set_ma < 1600:
+            r.emission_ua = max(0.0, (r.filament_set_ma - 1300) / 50.0)
+        return state
+
+
+async def test_standby_steps_the_filament_down_to_about_2_ua_and_resume_returns_it():
+    # The user, 2026-12-05: 1000-1500 mA, the emission down to about 1-2 uA, HV left on.
+    gun = StandbyGun(knee=1950)
+    rheed = RheedGun(gun, FAST)
+    await rheed.on(judge="rule")
+    working = gun.r.filament_set_ma
+    result = await rheed.standby()
+    assert [s["filament_ma"] for s in result["emission_steps"]] == [1500, 1450, 1400]
+    assert result["standby"]["filament_ma"] == 1400 and result["standby"]["emission_ua"] == 2.0
+    assert result["standby"]["working_ma"] == working and gun.r.hv_on
+    assert "standby" in result["message"] and "still above" not in result["message"]
+    with pytest.raises(RuntimeError, match="in standby"):
+        await rheed.on(judge="rule")
+
+    again = await rheed.standby(filament_ma=1200)  # moves the standby, keeps the working current
+    assert again["standby"]["working_ma"] == working and gun.r.filament_set_ma == 1200
+
+    back = await rheed.resume()
+    assert gun.r.filament_set_ma == working and back["standby"] is None
+    assert back["emission_steps"][0]["emission_ua"] == result["standby"]["working_emission_ua"]
+    assert rheed.standby_view is None
+    with pytest.raises(RuntimeError, match="not in standby"):
+        await rheed.resume()
+
+
+async def test_standby_stops_at_the_floor_and_says_the_emission_is_still_high():
+    gun = StandbyGun(knee=1950)  # no emission reaches the (impossible) target
+    rheed = RheedGun(gun, replace(FAST, standby_emission_ua=-1.0))
+    await rheed.on(judge="rule")
+    result = await rheed.standby()
+    assert result["emission_steps"][-1]["filament_ma"] == 1000
+    assert "still above" in result["message"]
+
+
+async def test_standby_is_refused_with_the_gun_off_or_out_of_range():
+    rheed = RheedGun(FakeGun(), FAST)
+    with pytest.raises(RuntimeError, match="not on"):
+        await rheed.standby()
+    with pytest.raises(ValueError, match="outside 1000..1500"):
+        await rheed.standby(filament_ma=1800)
+
+
+async def test_rheed_off_ends_the_standby():
+    gun = StandbyGun()
+    rheed = RheedGun(gun, FAST)
+    await rheed.on(judge="rule")
+    await rheed.standby()
+    await rheed.off()
+    assert rheed.standby_view is None

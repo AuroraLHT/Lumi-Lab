@@ -25,6 +25,13 @@ readbacks got there:
    its noise, how near full scale it is); `saturation_hint` puts the two side by side. The hint is not the decision,
 4. focus, then deflection X and Y.
 
+Between long gaps in a growth the agent or a person can put the gun in standby
+(`standby`) to spare the filament: HV, focus and deflection stay on and the filament
+comes down into `standby_min_ma`..`standby_max_ma` (1000 to 1500 mA) until the emission
+is at most `standby_emission_ua` (about 1-2 uA; the user, 2026-12-05). `resume` takes it
+back to the working current; the beam returns as the filament rises, so the ramp is the
+whole wait.
+
 The values are the lab's (`[experiment.rheed]`), not the gun's remembered set points:
 those are whatever the last person or test left. Focus and deflection depend on the
 alignment, so a call can override any of them. Beam-position screws, the incidence
@@ -102,6 +109,11 @@ class RheedGunSettings:
     intensity_frames: int = 5
     #: The brightest share of the image's pixels whose mean is the RHEED signal.
     bright_fraction: float = BRIGHT_FRACTION
+    #: Standby (rheed_standby): the filament range it may go to, and the emission it
+    #: steps down to (from standby_max_ma, filament_step_ma at a time).
+    standby_min_ma: float = 1000.0
+    standby_max_ma: float = 1500.0
+    standby_emission_ua: float = 2.0
 
     def with_overrides(self, **values) -> "RheedGunSettings":
         return replace(self, **{k: float(v) for k, v in values.items() if v is not None})
@@ -383,6 +395,14 @@ class RheedGun:
         #: The emission search in progress (judge "agent" or "person"): its settings,
         #: judge and steps.
         self._search: dict | None = None
+        #: In standby: the working filament current to resume to, the emission there,
+        #: the standby current and emission, and when it went to standby.
+        self._standby: dict | None = None
+
+    @property
+    def standby_view(self) -> dict | None:
+        """The standby the gun is in, or None."""
+        return None if self._standby is None else dict(self._standby)
 
     async def _rheed(self) -> PldRheed:
         return (await self.chamber.state()).rheed
@@ -451,7 +471,7 @@ class RheedGun:
             raise ValueError(f"hv_kv {s.hv_kv:g} is above the gun's limit, {r.hv_max_kv:g} kV")
 
     @contextlib.asynccontextmanager
-    async def _stage(self):
+    async def _stage(self, op: str = "rheed_on"):
         """Run gun steps; a failure says where it stopped and what the gun reads."""
         if self._lock.locked():
             raise RuntimeError("rheed_on or rheed_off is already running")
@@ -464,7 +484,7 @@ class RheedGun:
                     raise
                 now = await self._safe_rheed()
                 raise RuntimeError(
-                    f"rheed_on stopped at the {where['stage']} step: {exc}. The gun is left as it is"
+                    f"{op} stopped at the {where['stage']} step: {exc}. The gun is left as it is"
                     + (f": {_brief(now)}" if now is not None else "")) from exc
 
     async def on(self, judge: str = "rule", **overrides) -> dict:
@@ -474,6 +494,9 @@ class RheedGun:
         check_judge(judge)
         if self._search is not None:
             raise RuntimeError("an emission search is already open: step_up or finish it")
+        if self._standby is not None:
+            raise RuntimeError(f"the gun is in standby at {self._standby['filament_ma']:g} mA: "
+                               "rheed_resume brings it back")
         s = self.settings.with_overrides(**overrides)
         async with self._stage() as where:
             r = await self._rheed()
@@ -631,7 +654,7 @@ class RheedGun:
             r = await self._rheed()
             if not r.present:
                 raise RuntimeError("rheed_off refused: pld-service has no RHEED link")
-            self._search = None
+            self._search = self._standby = None
             await self.chamber._call("rheed_all_off_gentle", Empty())
             r = await self._wait("filament and HV off", lambda r: not r.filament_on and not r.hv_on,
                                  30.0, self.settings.poll_s)
@@ -639,3 +662,96 @@ class RheedGun:
             return {"gun": gun_summary(r),
                     "message": f"RHEED gun off: {_brief(r)}. Focus, X and Y stay as pld-service "
                                "leaves them"}
+
+    # --- standby between long gaps ------------------------------------------------
+
+    def _require_on(self, r: PldRheed, op: str) -> None:
+        if (why := self._refuse(r)) is not None:
+            raise RuntimeError(f"{op} refused: {why}")
+        if not (r.filament_on and r.hv_on):
+            raise RuntimeError(f"{op} refused: the gun is not on (filament "
+                               f"{'on' if r.filament_on else 'off'}, HV {'on' if r.hv_on else 'off'})")
+
+    async def _emission(self, s: RheedGunSettings) -> float | None:
+        await asyncio.sleep(s.emission_settle_s)
+        return (await self._rheed()).emission_ua
+
+    async def standby(self, filament_ma: float | None = None) -> dict:
+        """The filament down to save it, HV and optics left on: to `filament_ma`, or
+        (None) from `standby_max_ma` down a step at a time until the emission is at
+        most `standby_emission_ua`, `standby_min_ma` at the lowest. Again in standby:
+        moves the standby current, keeping the working one to resume to."""
+        s = self.settings
+        if self._search is not None:
+            raise RuntimeError("rheed_standby refused: an emission search is open: finish it first")
+        if filament_ma is not None and not s.standby_min_ma <= filament_ma <= s.standby_max_ma:
+            raise ValueError(f"standby filament_ma {filament_ma:g} is outside "
+                             f"{s.standby_min_ma:g}..{s.standby_max_ma:g} mA")
+        async with self._stage("rheed_standby") as where:
+            r = await self._rheed()
+            self._require_on(r, "rheed_standby")
+            if self._standby is None:
+                working = {"working_ma": r.filament_set_ma, "working_emission_ua": r.emission_ua}
+            else:
+                working = {k: self._standby[k] for k in ("working_ma", "working_emission_ua")}
+            where["stage"] = "standby"
+            steps: list[dict] = []
+            if filament_ma is not None:
+                await self._filament(s, float(filament_ma), True)
+                steps.append({"filament_ma": float(filament_ma), "emission_ua": await self._emission(s)})
+            else:
+                ma = min(s.standby_max_ma, working["working_ma"] or s.standby_max_ma)
+                while True:
+                    await self._filament(s, ma, True)
+                    emission = await self._emission(s)
+                    steps.append({"filament_ma": ma, "emission_ua": emission})
+                    if emission is not None and emission <= s.standby_emission_ua:
+                        break
+                    if ma - s.filament_step_ma < s.standby_min_ma:
+                        break
+                    ma -= s.filament_step_ma
+            last = steps[-1]
+            self._standby = {**working, "filament_ma": last["filament_ma"],
+                             "emission_ua": last["emission_ua"], "since": time.time()}
+            r = await self._rheed()
+        e = last["emission_ua"]
+        note = ""
+        if filament_ma is None and (e is None or e > s.standby_emission_ua):
+            note = (f"; the emission is {'not read' if e is None else f'{e:.4g} uA'}, still above "
+                    f"{s.standby_emission_ua:g} uA at the {last['filament_ma']:g} mA floor")
+        before = working["working_emission_ua"]
+        message = (f"RHEED gun in standby: filament {last['filament_ma']:g} mA, emission "
+                   f"{'?' if e is None else f'{e:.4g}'} uA (working: {working['working_ma']:g} mA, "
+                   f"{'?' if before is None else f'{before:.4g}'} uA){note}. HV, focus and deflection "
+                   "stay on; rheed_resume brings the filament back")
+        log.info(message)
+        return {"gun": gun_summary(r), "filament_ma": last["filament_ma"], "emission_steps": steps,
+                "standby": dict(self._standby), "message": message}
+
+    async def resume(self) -> dict:
+        """Back from standby to the working filament current; the beam returns as the
+        filament rises. Reads the emission (and the RHEED intensity) there."""
+        if self._standby is None:
+            raise RuntimeError("rheed_resume refused: the gun is not in standby")
+        s, standby = self.settings, self._standby
+        async with self._stage("rheed_resume") as where:
+            r = await self._rheed()
+            try:
+                self._require_on(r, "rheed_resume")
+            except RuntimeError:
+                self._standby = None  # switched off meanwhile: there is nothing to resume
+                raise
+            where["stage"] = "filament"
+            await self._filament(s, standby["working_ma"], True)
+            reading = await self._reading(s)
+            self._standby = None
+            r = await self._rheed()
+        e, before = reading.get("emission_ua"), standby["working_emission_ua"]
+        away = time.time() - standby["since"]
+        message = (f"RHEED gun back from standby ({away / 60:.0f} min): filament "
+                   f"{standby['working_ma']:g} mA, emission {'?' if e is None else f'{e:.4g}'} uA "
+                   f"(before standby: {'?' if before is None else f'{before:.4g}'} uA)")
+        log.info(message)
+        return {"gun": gun_summary(r), "filament_ma": standby["working_ma"],
+                "emission_steps": [{"filament_ma": standby["working_ma"], **reading}],
+                "standby": None, "message": message}

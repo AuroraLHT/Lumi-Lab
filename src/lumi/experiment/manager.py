@@ -42,7 +42,7 @@ from math import floor
 from lumi.contracts.payloads.chamber import SectionQuery
 from lumi.contracts.payloads.experiment import MaskAlignPass, MaskAlignResult, MaskSweepPoint
 from lumi.contracts.payloads.fiducial import MASK_CENTER_ROLE
-from lumi.contracts.payloads.storage import RecordingEventIn, StorageRequest
+from lumi.contracts.payloads.storage import FrameInterval, RecordingEventIn, StorageRequest
 from lumi.experiment.db import GrowthDB, column as _column, to_epoch, to_iso, utc_now
 from lumi.experiment.growth import GrowthRecorder
 from lumi.experiment.mask_align import locate_slit
@@ -1109,6 +1109,22 @@ class BaseExperimentManager:
         await self.add_recording_event("rheed_on", result["message"], result)
         return result
 
+    async def rheed_standby(self, filament_ma: float | None = None) -> dict:
+        """The filament down between long gaps, HV and optics on (`RheedGun.standby`)."""
+        if self.chamber.driver != "pld":
+            raise RuntimeError("rheed_standby needs pld-service")
+        result = await self.rheed_gun.standby(filament_ma)
+        await self.add_recording_event("rheed_standby", result["message"], result)
+        return result
+
+    async def rheed_resume(self) -> dict:
+        """Back from standby to the working filament current (`RheedGun.resume`)."""
+        if self.chamber.driver != "pld":
+            raise RuntimeError("rheed_resume needs pld-service")
+        result = await self.rheed_gun.resume()
+        await self.add_recording_event("rheed_resume", result["message"], result)
+        return result
+
     async def rheed_off(self) -> dict:
         """The RHEED gun's filament and HV off, ramped (rheed_all_off_gentle)."""
         if self.chamber.driver != "pld":
@@ -1366,6 +1382,7 @@ class BaseExperimentManager:
         rheed_energy_kev: float | None = None,
         note: str | None = None,
         operator: str | None = None,
+        frame_interval_s: float = 0.0,
     ) -> dict:
         record_uuid = str(uuid.uuid4())
         sample_name = await self._current_sample_name()
@@ -1390,6 +1407,7 @@ class BaseExperimentManager:
             project_name=storage_name, save_frame=save_frame, save_ai=save_ai, save_log=save_log,
             save_integration=save_integration, force_rewrite=force_rewrite,
             rheed_energy_kev=rheed_energy_kev, note=note, operator=operator,
+            frame_interval_s=frame_interval_s,
             context=self.recording_context(sample_name, storage_name, record_uuid,
                                            pyrometer_emissivity=await self.pyrometer_emissivity()),
         ))
@@ -1409,6 +1427,21 @@ class BaseExperimentManager:
             self.recording_name = self.record_uuid = None
             await self.growth.recording_stopped()
         return {"ok": status.ok, "message": status.message}
+
+    async def pause_storage(self) -> dict:
+        """Pause the recording without closing it (storage.pause_recording): no frames,
+        detections or integrations; events and the chamber log go on."""
+        status = await self.storage.pause_recording()
+        return {"ok": status.ok, "message": status.message, "storage_name": self.recording_name}
+
+    async def resume_storage(self) -> dict:
+        status = await self.storage.resume_recording()
+        return {"ok": status.ok, "message": status.message, "storage_name": self.recording_name}
+
+    async def set_storage_frame_interval(self, interval_s: float) -> dict:
+        """Time-lapse: one frame kept every `interval_s` s; 0 = every frame."""
+        status = await self.storage.set_frame_interval(FrameInterval(interval_s=interval_s))
+        return {"ok": status.ok, "message": status.message, "storage_name": self.recording_name}
 
     def recording_context(self, sample_name: str | None, storage_name: str, record_uuid: str,
                           pyrometer_emissivity: float | None = None) -> dict:

@@ -50,6 +50,7 @@ from lumi.contracts.payloads.storage import (
     RecordingDetectionQuery,
     RecordingDetections,
     RecordingDetectionsQuery,
+    FrameInterval,
     RecordingEventIn,
     RecordingEvents,
     RecordingEventsQuery,
@@ -160,6 +161,12 @@ class StorageHandler:
         self.frames_paused = False
         #: A write in this recording failed for lack of space.
         self.disk_full = False
+        #: pause_recording: frames, detections and integrations not kept.
+        self.paused = False
+        #: Time-lapse: a frame (and a detection pattern) kept every this many s; 0 = all.
+        self.frame_interval_s = 0.0
+        self._last_frame_kept: float | None = None
+        self._last_pattern_kept: float | None = None
         self._file_lock: FileLock | None = None
         self._checksum_executor: concurrent.futures.ThreadPoolExecutor | None = None
         self._checksums: list[concurrent.futures.Future] = []
@@ -251,13 +258,17 @@ class StorageHandler:
         self.dropped = {"frames": 0, "detections": 0, "frames_paused": 0, "disk_full": 0}
         self.frames_paused = False
         self.disk_full = False
+        self.paused = False
+        self.frame_interval_s = float(req.frame_interval_s or 0.0)
+        self._last_frame_kept = self._last_pattern_kept = None
         self._frame_limit = SpeedLimiter(FRAME_RATE_LIMIT)
         self._detection_limit = SpeedLimiter(DETECTION_RATE_LIMIT)
         self.project_name = req.project_name
         self.path = str(path)
         self._write(self.writer.add_event, time.time(), "recording_started",
                     f"recording {req.project_name}",
-                    {k: getattr(req, k) for k in ("save_frame", "save_ai", "save_log", "save_integration")})
+                    {k: getattr(req, k) for k in ("save_frame", "save_ai", "save_log", "save_integration",
+                                                  "frame_interval_s")})
 
         self._watch_meta = config["meta"]
         await self._subscribe(req)
@@ -306,6 +317,8 @@ class StorageHandler:
         self._executor = None
         self.project_name = None
         self.frames_paused = False
+        self.paused = False
+        self.frame_interval_s = 0.0
         lock, self._file_lock = self._file_lock, None
         self._start_checksum(Path(self.path), lock)
 
@@ -319,6 +332,43 @@ class StorageHandler:
                     req.kind, req.message, req.detail)
         return StorageStatus(ok=True, message="event added", project_name=self.project_name,
                              path=self.path)
+
+    async def pause_recording(self, req: Empty) -> StorageStatus:
+        if self.writer is None:
+            return StorageStatus(ok=False, message="not recording")
+        if self.paused:
+            return StorageStatus(ok=True, message="already paused", project_name=self.project_name,
+                                 path=self.path)
+        self.paused = True
+        self._write(self.writer.add_event, time.time(), "recording_paused",
+                    "paused: no frames, detections or integrations kept; events and the log are")
+        return StorageStatus(ok=True, message="paused", project_name=self.project_name, path=self.path)
+
+    async def resume_recording(self, req: Empty) -> StorageStatus:
+        if self.writer is None:
+            return StorageStatus(ok=False, message="not recording")
+        if not self.paused:
+            return StorageStatus(ok=True, message="not paused", project_name=self.project_name,
+                                 path=self.path)
+        self.paused = False
+        self._last_frame_kept = self._last_pattern_kept = None  # the first frame after is kept
+        self._write(self.writer.add_event, time.time(), "recording_resumed", "resumed")
+        return StorageStatus(ok=True, message="resumed", project_name=self.project_name, path=self.path)
+
+    async def set_frame_interval(self, req: FrameInterval) -> StorageStatus:
+        if self.writer is None:
+            return StorageStatus(ok=False, message="not recording")
+        self.frame_interval_s = float(req.interval_s)
+        what = (f"a frame every {req.interval_s:g} s" if req.interval_s > 0
+                else f"every frame (up to {FRAME_RATE_LIMIT:g} fps)")
+        self._write(self.writer.add_event, time.time(), "frame_interval", f"keeping {what}",
+                    {"interval_s": self.frame_interval_s})
+        return StorageStatus(ok=True, message=f"keeping {what}", project_name=self.project_name,
+                             path=self.path)
+
+    def _interval_due(self, last: float | None, now: float) -> bool:
+        """Time-lapse: whether a frame (pattern) taken at `now` is due after `last`."""
+        return not self.frame_interval_s or last is None or now - last >= self.frame_interval_s
 
     def readout(self) -> StorageReadout:
         t = self.tiering
@@ -335,6 +385,8 @@ class StorageHandler:
                 last_routine=t.last_routine.isoformat() if t.last_routine else None),
             frames_paused=self.frames_paused,
             disk_full=self.disk_full,
+            paused=self.paused,
+            frame_interval_s=self.frame_interval_s,
         )
 
     # --- disk space -----------------------------------------------------------
@@ -358,7 +410,9 @@ class StorageHandler:
         detection = config.get("detection")
         estimate = estimate_bytes(
             cfg, duration_s=req.expected_duration_s, frame_shape=config.get("frame_shape"),
-            fps=camera.get("fps"), frame_rate_limit=FRAME_RATE_LIMIT,
+            fps=camera.get("fps"),
+            frame_rate_limit=(min(FRAME_RATE_LIMIT, 1.0 / req.frame_interval_s) if req.frame_interval_s
+                              else FRAME_RATE_LIMIT),
             pattern_shape=getattr(detection, "pattern_shape", None),
             detection_rate=DETECTION_RATE_LIMIT if detection is not None else 0.0)
         after = (free - estimate) / total
@@ -835,11 +889,14 @@ class StorageHandler:
             camera = self.sources["camera"]
 
             async def on_frame(meta, frame) -> None:
+                if self.paused or not self._interval_due(self._last_frame_kept, meta.time):
+                    return  # asked for: not a drop
                 if self._frame_limit is not None and not self._frame_limit.throttle():
                     return
                 if self.frames_paused:
                     self.dropped["frames_paused"] += 1
                     return
+                self._last_frame_kept = meta.time
                 self._write(writer.add_frame, frame, meta.time, meta.frame_idx, droppable="frames")
 
             await camera.on_frame(on_frame)
@@ -866,6 +923,8 @@ class StorageHandler:
             integrator = self.sources["integrator"]
 
             async def on_integration(sample, _payload) -> None:
+                if self.paused:
+                    return
                 self._write(writer.add_integration, sample.header.time,
                             {k: v.model_dump() for k, v in sample.results.items()})
 
@@ -882,9 +941,18 @@ class StorageHandler:
             self._crop = crop
 
             async def on_detection(result, arrays) -> None:
+                if self.paused:
+                    return
                 if self._detection_limit is not None and not self._detection_limit.throttle():
                     return
                 args = _detection_args(result, arrays, self._crop)
+                now = time.time()
+                if not self._interval_due(self._last_pattern_kept, now):
+                    # Time-lapse: the boxes and scores at their rate, the pattern (a
+                    # frame's worth of bytes) at the frames'.
+                    args = (*args[:4], None, *args[5:])
+                elif not self.frames_paused:
+                    self._last_pattern_kept = now
                 if self.frames_paused:
                     # The pattern is a frame's worth of bytes; the boxes and scores are not.
                     args = (*args[:4], None, *args[5:])

@@ -18,6 +18,7 @@ from .payloads.storage import (
     RecordingDetectionQuery,
     RecordingDetections,
     RecordingDetectionsQuery,
+    FrameInterval,
     RecordingEventIn,
     RecordingEvents,
     RecordingEventsQuery,
@@ -51,6 +52,18 @@ STORAGE = Capability(
         Op("add_recording_event", RecordingEventIn, StorageStatus,
            doc="Add an event to the recording in progress (its /events): a task starting "
                "or ending, an operator's note. Refused when nothing is recording."),
+        Op("pause_recording", Empty, StorageStatus,
+           doc="Pause the recording in progress without closing it: no camera frames, "
+               "detections or RHEED integrations are kept until resume_recording; events "
+               "and the chamber log still are, so the timeline has no gap. A "
+               "recording_paused event marks it. Refused when nothing is recording."),
+        Op("resume_recording", Empty, StorageStatus,
+           doc="Keep everything again after pause_recording (recording_resumed event)."),
+        Op("set_frame_interval", FrameInterval, StorageStatus,
+           doc="Time-lapse: keep one camera frame (and detection pattern) every interval_s "
+               "seconds, e.g. 600 during a long wait; 0 = every frame again (up to 5 fps). "
+               "Integrations, detections' boxes, the log and events keep their full rate. A "
+               "frame_interval event marks each change."),
     ),
 )
 

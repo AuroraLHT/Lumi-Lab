@@ -34,6 +34,8 @@ from .payloads.experiment import (
     RheedBoxResult,
     RheedGunResult,
     RheedOn,
+    RheedStandby,
+    SetStorageFrameInterval,
     ConfirmLaserTest,
     LaserTest,
     LaserTestList,
@@ -436,6 +438,25 @@ DRIVER = Capability(
                "(one of the tried steps; left out, where it is), then focus and "
                "deflection. With judge person, at the step the person named.",
            journal=True, timeout_s=300.0),
+        Op("rheed_standby", RheedStandby, RheedGunResult,
+           doc="Spare the RHEED filament during a long gap with nothing to watch (pld driver "
+               "only): HV, focus and deflection stay on and the filament comes down into "
+               "1000..1500 mA, so the emission drops to about 1-2 uA. With filament_ma it "
+               "goes there; without, it steps down from 1500 mA, 50 mA at a time, until the "
+               "emission is at most 2 uA (1000 mA at the lowest; the message says if it is "
+               "still above). The working current is kept for rheed_resume; called again "
+               "in standby it only moves the standby current. Refused while the gun is not "
+               "on or an emission search is open; rheed_on is refused in standby. Added "
+               "to the recording as a rheed_standby event. Yours or the operator's call: "
+               "nothing puts the gun in standby by itself.",
+           journal=True, timeout_s=600.0),
+        Op("rheed_resume", Empty, RheedGunResult,
+           doc="Back from rheed_standby: the filament to the working current it had, then "
+               "the emission (and RHEED intensity) read there, beside the emission before "
+               "standby. The beam returns as the filament rises (pld-service ramps 30 "
+               "mA/s), so resume a minute before the next fire. A rheed_resume event in "
+               "the recording.",
+           journal=True, timeout_s=360.0),
         Op("rheed_off", Empty, RheedGunResult,
            doc="Switch the RHEED gun's HV and filament off, ramped (pld-service's "
                "rheed_all_off_gentle; pld driver only): about two minutes from full. "
@@ -517,6 +538,20 @@ DRIVER = Capability(
                "force=true overrides.", journal=True),
         Op("start_storage", StartStorage, StorageResult, journal=True),
         Op("end_storage", EndStorage, StorageResult, journal=True),
+        Op("pause_storage", Empty, StorageResult, journal=True,
+           doc="Pause the recording without ending it: no RHEED frames, detections or "
+               "integrations are kept until resume_storage, while events and the chamber "
+               "log go on (the timeline stays whole). For a stretch with nothing to watch; "
+               "the growth goes on. Marked in the recording (recording_paused)."),
+        Op("resume_storage", Empty, StorageResult, journal=True,
+           doc="Keep everything again after pause_storage (recording_resumed)."),
+        Op("set_storage_frame_interval", SetStorageFrameInterval, StorageResult, journal=True,
+           doc="Time-lapse for the recording in progress: keep one RHEED frame every "
+               "interval_s seconds (from a few s up to 600 = one every 10 min) during a long "
+               "wait, then 0 for every frame again before the next fire. Integrations, the "
+               "log and events keep their full rate, so the analysis lines the sparse frames "
+               "up with them. Marked in the recording (frame_interval). start_storage takes "
+               "frame_interval_s to start in time-lapse."),
         Op("finish_experiment_record", FinishExperimentRecord, ExperimentRecordId, journal=True,
            doc="Write the older experiment row for a deposition, with the conditions given. "
                "The growth record itself (list_growths) is written by the driver as it fires "
