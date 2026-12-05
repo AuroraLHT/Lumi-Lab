@@ -76,6 +76,18 @@ class FinishedTask(BaseModel):
     finished_at: float
 
 
+class RheedStandbyInfo(BaseModel):
+    """The RHEED gun in standby (rheed_standby): what a UI shows with Resume."""
+
+    filament_ma: float
+    emission_ua: float | None = None
+    #: The working filament current rheed_resume returns to, and its emission then.
+    working_ma: float | None = None
+    working_emission_ua: float | None = None
+    #: Epoch s it went to standby.
+    since: float
+
+
 class RheedSearch(BaseModel):
     """rheed_on's open emission search, whoever judges it: what a UI shows with Stop
     here (finish_rheed_on at a step) and Abort (rheed_off)."""
@@ -118,6 +130,8 @@ class TaskEvent(BaseModel):
     #: already None by then.
     finished_task: CurrentTask | None = None
     rheed_search: RheedSearch | None = None
+    #: The RHEED gun's standby (rheed_standby), else None: full as of this event.
+    rheed_standby: RheedStandbyInfo | None = None
     #: The RHEED boxes agents drew (ids from 1000): the full set as of this event.
     rheed_boxes: dict[int, RheedBoxInfo] = Field(default_factory=dict)
 
@@ -1370,6 +1384,8 @@ class ExperimentReadout(BaseModel):
     sequence: SequenceRun | None = None
     #: rheed_on's emission search while it is open (judge agent or person), else None.
     rheed_search: RheedSearch | None = None
+    #: The RHEED gun in standby (rheed_standby until rheed_resume or rheed_off), else None.
+    rheed_standby: RheedStandbyInfo | None = None
     #: The RHEED boxes agents drew (add_rheed_box; ids from 1000), with their labels:
     #: the experiment node's record, checked against rheed.integrator at every
     #: add/remove and every few seconds, and re-registered there after a rheed node

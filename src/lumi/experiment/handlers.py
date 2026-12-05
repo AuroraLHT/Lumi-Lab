@@ -130,6 +130,7 @@ from lumi.contracts.payloads.experiment import (
     RheedSearch,
     RheedOn,
     RheedStandby,
+    RheedStandbyInfo,
     SetStorageFrameInterval,
     PageInfo,
     PendingConfirmation,
@@ -436,6 +437,7 @@ class ExperimentHandler:
             center_mask_pos=self.pld_config.center_mask_pos,
             sequence=self._sequence_run,
             rheed_search=self._rheed_search(),
+            rheed_standby=self._rheed_standby(),
             rheed_boxes=dict(self._agent_boxes),
         )
 
@@ -452,8 +454,13 @@ class ExperimentHandler:
             pending_confirmation=self._pending, current_task=self._current_task,
             task_result=task_result, finished_task=finished_task,
             rheed_search=self._rheed_search(),
+            rheed_standby=self._rheed_standby(),
             rheed_boxes=dict(self._agent_boxes),
         ))
+
+    def _rheed_standby(self) -> RheedStandbyInfo | None:
+        view = self.manager.rheed_gun.standby_view if self.manager is not None else None
+        return RheedStandbyInfo(**view) if view is not None else None
 
     def _rheed_search(self) -> RheedSearch | None:
         view = self.manager.rheed_gun.search_view() if self.manager is not None else None

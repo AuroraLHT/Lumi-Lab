@@ -27941,6 +27941,61 @@
               "title": "RheedSearch",
               "type": "object"
             },
+            "RheedStandbyInfo": {
+              "description": "The RHEED gun in standby (rheed_standby): what a UI shows with Resume.",
+              "properties": {
+                "emission_ua": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Emission Ua"
+                },
+                "filament_ma": {
+                  "title": "Filament Ma",
+                  "type": "number"
+                },
+                "since": {
+                  "title": "Since",
+                  "type": "number"
+                },
+                "working_emission_ua": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Working Emission Ua"
+                },
+                "working_ma": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Working Ma"
+                }
+              },
+              "required": [
+                "filament_ma",
+                "since"
+              ],
+              "title": "RheedStandbyInfo",
+              "type": "object"
+            },
             "SequenceLayer": {
               "description": "A layer a run grew: the material in the selected slot, for the pulses fired\nwith the shutter open (fires one after another on the same material merge).",
               "properties": {
@@ -28383,6 +28438,17 @@
               ],
               "default": null
             },
+            "rheed_standby": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RheedStandbyInfo"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
             "sequence": {
               "anyOf": [
                 {
@@ -28562,6 +28628,61 @@
                 ],
                 "title": "RheedSearch",
                 "type": "object"
+              },
+              "RheedStandbyInfo": {
+                "description": "The RHEED gun in standby (rheed_standby): what a UI shows with Resume.",
+                "properties": {
+                  "emission_ua": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Emission Ua"
+                  },
+                  "filament_ma": {
+                    "title": "Filament Ma",
+                    "type": "number"
+                  },
+                  "since": {
+                    "title": "Since",
+                    "type": "number"
+                  },
+                  "working_emission_ua": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Working Emission Ua"
+                  },
+                  "working_ma": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Working Ma"
+                  }
+                },
+                "required": [
+                  "filament_ma",
+                  "since"
+                ],
+                "title": "RheedStandbyInfo",
+                "type": "object"
               }
             },
             "description": "Pushed on the update channel whenever pending_confirmation, current_task or\nrheed_search changes -- a client that is already connected does not have to poll state in a\nloop to notice a gate opened or a long-running op finished.\n\n`pending_confirmation`, `current_task` and `rheed_search` are always a full\nsnapshot as of this event, so None means there is none, not \"unchanged\". `task_result` is\nset only on the one event of a long-running op finishing, with `finished_task`\nnaming the op.",
@@ -28610,6 +28731,17 @@
                 "anyOf": [
                   {
                     "$ref": "#/$defs/RheedSearch"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "rheed_standby": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RheedStandbyInfo"
                   },
                   {
                     "type": "null"

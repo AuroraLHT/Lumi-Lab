@@ -1490,6 +1490,28 @@ async def test_rheed_on_by_a_person_is_a_pending_confirmation_until_finished(han
     assert handler._pending is None and handler.readout().rheed_search is None
 
 
+async def test_the_gun_standby_is_on_the_state_and_the_update_stream(handler):
+    # What the Deck shows with Resume, also after a reload.
+    from lumi.contracts.payloads.experiment import RheedOn, RheedStandby
+    from lumi.experiment.rheed_gun import RheedGun
+    from test_rheed_gun import FAST, StandbyGun
+
+    gun = StandbyGun()
+    handler.manager.chamber = gun
+    handler.manager.rheed_gun = RheedGun(gun, FAST)
+    await handler.rheed_on(RheedOn(judge="rule"))
+    result = await handler.rheed_standby(RheedStandby())
+    standby = handler.readout().rheed_standby
+    assert standby is not None and standby.filament_ma == 1400 and standby.working_ma == 1950
+    assert result.standby["filament_ma"] == 1400
+    event = None
+    while (nxt := await handler.next_update()) is not None:
+        event = nxt
+    assert event.rheed_standby == standby
+    await handler.rheed_resume(Empty())
+    assert handler.readout().rheed_standby is None and gun.r.filament_set_ma == 1950
+
+
 async def test_rheed_on_by_the_agent_asks_no_confirmation(handler):
     from lumi.contracts.payloads.experiment import FinishRheedOn, RheedOn
     from lumi.experiment.rheed_gun import RheedGun
