@@ -64,5 +64,6 @@ and finishing it after the first leaves nothing to grow the next on.
     165 °C or less. **Snapshot: chamber `cooled`.**
 16. `turn_off_heating_laser`, only now (SKILL.md §1).
 17. `rheed_off`, then `finish_substrate`.
-18. Report: `get_sample` (the layer stack should match the plan), plus what each snapshot
-    showed (`list_snapshots` for the sample).
+18. Report: `get_sample` (the layer stack should match the plan), `list_growths` for the
+    sample (what each growth fired, its outcome), plus what each snapshot showed
+    (`list_snapshots` for the sample).

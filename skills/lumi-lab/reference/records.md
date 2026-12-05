@@ -11,8 +11,21 @@ more than a missing one. Background: [Sample tracking](https://github.com/Aurora
   asked (`actor`). Calls through MCP are credited to `mcp` or `mcp:<user>`. The layer
   stack is *derived* from successful, non-dryrun deposition steps. There is no table to
   edit it.
-- **experiment**: one row per growth, written by `finish_experiment_record`.
-- **record**: a storage recording (RHEED frames, log), linked to an experiment.
+- **growth**: what was grown, written by the driver as the chamber fires; you do not
+  write it. One per sequence run, one per set of depositions on one sample (ended by
+  `finish_current_pixel` / `finish_substrate`, a deposition on another sample, a
+  sequence, or 12 h with no fire; a recording per layer is still one growth), one per spell of fires made outside Lumi's ops (`manual`). Each has
+  **layers** (consecutive fires on one material, bottom-up, with the temperature and
+  pressure at the first fire and their range) and **trains** (each fire: pulses asked
+  and fired, slot, sample angle, mask at both ends, temperature and pressure at both
+  ends). Failed and cancelled runs are on record too (`outcome`). Read it with
+  `list_growths` / `get_growth`; correct it with `update_growth` (project, notes) or
+  `retire_growth`.
+- **experiment**: the older per-layer row, still written by `finish_experiment_record`
+  (and for each sequence layer) while clients move over. Each is linked to the growth
+  layer it describes (`legacy_experiment_id`).
+- **record**: a storage recording (RHEED frames, log), linked to an experiment; a
+  growth lists its recordings by name.
 - **measurement**: a result attached to a sample: a RHEED growth metric, XRD, AFM, PFM,
   transport, ...
 

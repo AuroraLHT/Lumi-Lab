@@ -22,6 +22,12 @@ from __future__ import annotations
 
 from .payloads.common import Ack, Empty
 from .payloads.experiment import (
+    GrowthId,
+    GrowthInfo,
+    GrowthList,
+    ListGrowths,
+    RetireGrowth,
+    UpdateGrowth,
     AddRheedBox,
     FinishRheedOn,
     RemoveRheedBox,
@@ -255,9 +261,31 @@ DRIVER = Capability(
            doc="Hide a project from listings. Its experiments are untouched and stay "
                "readable; retire=false restores it.", journal=True),
 
+        Op("list_growths", ListGrowths, GrowthList,
+           doc="The growth record, newest first: one entry per sequence run, per set of "
+               "depositions made on one sample (ended by finish_current_pixel / finish_substrate, "
+               "a deposition on another sample, a sequence, or 12 h with no fire; a recording "
+               "per layer is still one growth), or per spell of fires made "
+               "outside Lumi's ops ('manual'), each with its layers (bottom-up) and recording "
+               "names. Written by the driver as the chamber fires, failed and cancelled runs "
+               "included (outcome). Filter by sample, substrate, project, kind, run_id, outcome "
+               "or a time window. Growths from before this record existed are rebuilt from the "
+               "experiment rows (outcome 'migrated', no trains)."),
+        Op("get_growth", GrowthId, GrowthInfo,
+           doc="One growth with its layers and every train (fire): pulses asked and fired, "
+               "slot and material, the sample angle, the mask at both ends, temperature and "
+               "pressure at both ends, the excimer's energy. The recording holds the full detail."),
+        Op("update_growth", UpdateGrowth, GrowthInfo,
+           doc="File a growth under the right project, add notes, or correct the pyrometer "
+               "emissivity. What happened (layers, trains) is not editable.", journal=True),
+        Op("retire_growth", RetireGrowth, GrowthInfo,
+           doc="Mark a growth as recorded by mistake; it stops counting, which hands its pixel "
+               "position back. Nothing is deleted; retire=false restores it.", journal=True),
+
         Op("list_experiments", ListExperiments, ExperimentList,
-           doc="Recorded growths, newest first, optionally narrowed to one substrate "
-               "or project and to a time window."),
+           doc="The older per-layer experiment rows, newest first, optionally narrowed to "
+               "one substrate or project and to a time window. Still written beside the "
+               "growth record while clients move over; list_growths is the record."),
         Op("get_experiment", ExperimentId, ExperimentInfo),
         Op("update_experiment", UpdateExperiment, ExperimentInfo,
            doc="Correct a growth's recorded conditions -- the temperature, pressure "
@@ -489,7 +517,11 @@ DRIVER = Capability(
                "force=true overrides.", journal=True),
         Op("start_storage", StartStorage, StorageResult, journal=True),
         Op("end_storage", EndStorage, StorageResult, journal=True),
-        Op("finish_experiment_record", FinishExperimentRecord, ExperimentRecordId, journal=True),
+        Op("finish_experiment_record", FinishExperimentRecord, ExperimentRecordId, journal=True,
+           doc="Write the older experiment row for a deposition, with the conditions given. "
+               "The growth record itself (list_growths) is written by the driver as it fires "
+               "and needs nothing from this; the row is kept, and linked to the growth layer "
+               "it describes, while clients move over to growths."),
 
         # --- long-running automatic ops: return immediately, tracked via
         # state.current_task (see TaskEvent on the update channel).
@@ -516,7 +548,11 @@ DRIVER = Capability(
                "(ask the person, then set it) or the target is set to 0 (never "
                "pre-ablate it). Give num_pulse only when the person asked for a "
                "different amount this time.", journal=True),
-        Op("perform_deposition", PerformDeposition, TaskAck, journal=True),
+        Op("perform_deposition", PerformDeposition, TaskAck, journal=True,
+           doc="Select the target, open the shutter and fire. The fire is recorded as it "
+               "happens: a train of the sample's open deposition growth (list_growths), one "
+               "growth per sample per recording, so a bilayer from two calls is one growth "
+               "with two layers. A dry run fires nothing and is recorded as a dry-run growth."),
         Op("anneal", Anneal, TaskAck, journal=True),
         Op("stop_deposition", StopDeposition, StopDepositionResult,
            doc="Abort the deposition or preablation now: ends the running "
@@ -608,9 +644,10 @@ DRIVER = Capability(
                "ends the run; nothing is undone or retried. stop_deposition and cancel_task "
                "cancel it. Needs a substrate and project loaded (no_sample=true for a rehearsal). "
                "Each fire with the shutter open grows a layer of the selected target's material "
-               "(consecutive fires on one material merge): a sequence_layer journal row and a growth "
-               "record with the sequence ref, as perform_deposition plus finish_experiment_record "
-               "would. record={project_name, ...} wraps the run in a recording.",
+               "(consecutive fires on one material merge): a sequence_layer journal row, an "
+               "experiment row with the sequence ref, and a layer of the run's growth "
+               "(state.sequence.growth_id; get_growth), whose trains are each fire. "
+               "record={project_name, ...} wraps the run in a recording.",
            journal=True, timeout_s=MOTION_TIMEOUT_S),
         Op("pause_sequence", Empty, Ack,
            doc="Pause the running sequence: a wait stops counting, a waited fire stops its "
@@ -688,7 +725,8 @@ DRIVER = Capability(
         Op("get_sample", SampleId, SampleDetail,
            doc="One sample plus its layer stack, bottom-up. The stack is derived from "
                "the deposition steps that succeeded on it, so it reflects what was "
-               "actually grown rather than what was planned."),
+               "actually grown rather than what was planned. Each layer names its "
+               "growth (growth_id, layer_seq) for get_growth."),
         Op("sample_history", ListSteps, StepList,
            doc="The step journal: what happened, in order, with parameters, outcome, "
                "duration and who asked for it. Filter by sample or by chamber session."),

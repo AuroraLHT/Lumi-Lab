@@ -4,8 +4,9 @@
 
 | question | start with |
 | --- | --- |
-| What have we grown on substrate X / in project Y? | `list_samples`, `list_experiments` (filter by substrate or project) |
-| What is on this sample, bottom to top? | `get_sample` (the derived layer stack) |
+| What have we grown on substrate X / in project Y? | `list_growths` (filter by substrate, sample or project), `list_samples` |
+| What is on this sample, bottom to top? | `get_sample` (the derived layer stack; each layer names its `growth_id`) |
+| How did that growth actually go, fire by fire? | `get_growth` (layers and trains, measured as they fired) |
 | What exactly happened to it, in order, and who did it? | `sample_history` |
 | What conditions gave the best result for metric M? | `list_measurements` (measurements joined with growth conditions) |
 | What did RHEED look like during that growth? | `get_record`, then `storage.archive.recording_frame_jpeg` / `recording_integration` |

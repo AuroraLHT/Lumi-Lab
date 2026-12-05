@@ -98,6 +98,9 @@ async def main(args: argparse.Namespace) -> None:
     growth_db = GrowthDB(args.db_path or settings.experiment.growth_db_path)
     await growth_db.connect()
     await growth_db.create_database()
+    interrupted = await growth_db.interrupt_running_growths()
+    if interrupted:
+        log.warning("%d growth(s) were open when the node last stopped: marked interrupted", interrupted)
 
     # The handler needs clients, and the clients need the node's channel, so it is
     # mounted with empty sources and filled in once the node is connected -- same
@@ -207,6 +210,8 @@ async def main(args: argparse.Namespace) -> None:
     handler.sources = sources
     handler.registry = registry
     handler.build_manager()
+    # Fires made on the chamber outside Lumi's ops are on record too (a 'manual' growth).
+    handler.manager.growth.start_watching()
 
     async def watch_deps() -> None:
         while True:
@@ -222,6 +227,8 @@ async def main(args: argparse.Namespace) -> None:
 
     async def stop_clients() -> None:
         deps_task.cancel()
+        await handler.manager.growth.stop_watching()
+        await handler.manager.growth.close("the experiment node stopped")
         for client in (*startable, registry):
             await client.stop()
         await handler.journal.close_session()

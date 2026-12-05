@@ -367,6 +367,141 @@ class RetireRecord(BaseModel):
     retire: bool = True
 
 
+# --- growth: what was grown, as it happened -----------------------------------
+
+
+class GrowthTrainInfo(BaseModel):
+    """One fire, read off the chamber as it started and as it ended."""
+
+    train_id: int
+    seq: int = Field(0, description="Order within the growth, from 0")
+    kind: str = Field("deposition", description="deposition (shutter away, part of a layer) or "
+                                                "preablation (shutter in front)")
+    layer_id: int | None = None
+    step_id: int | None = Field(None, description="The journal step of the op that fired it")
+    target_id: str | None = None
+    material: str | None = None
+    pulses_requested: int | None = None
+    pulses_fired: int = 0
+    rate_hz: float | None = None
+    started_at: float | None = None
+    ended_at: float | None = None
+    sample_angle: float | None = Field(None, description="deg, as the fire started")
+    mask_start: float | None = None
+    mask_end: float | None = None
+    temperature_start: float | None = None
+    temperature_end: float | None = None
+    pressure_start: float | None = None
+    pressure_end: float | None = None
+    excimer_mj: float | None = Field(None, description="The excimer's measured average as it ended, mJ")
+    ok: bool = True
+
+
+class GrowthLayerInfo(BaseModel):
+    """One material of the film: consecutive deposition fires on it, merged."""
+
+    layer_id: int
+    growth_id: int
+    seq: int = Field(0, description="Bottom-up within the growth, from 0")
+    step_id: int | None = Field(None, description="The journal step that grew it (sequence_layer or "
+                                                  "the first perform_deposition)")
+    legacy_experiment_id: int | None = Field(
+        None, description="The experiment row it was, or was also written as")
+    target_id: str | None = None
+    material: str | None = None
+    num_pulse: int = 0
+    rate_hz: float | None = None
+    meter_mj: float | None = Field(None, description="Laser pulse energy at the meter, mJ")
+    source_mj: float | None = Field(None, description="The excimer's energy set point, mJ")
+    started_at: float | None = None
+    started_at_iso: str | None = None
+    ended_at: float | None = None
+    temperature: float | None = Field(None, description="C, at its first fire")
+    pressure: float | None = Field(None, description="Torr, at its first fire")
+    sample_angle: float | None = None
+    mask_position: float | None = None
+    temperature_min: float | None = None
+    temperature_max: float | None = None
+    pressure_min: float | None = None
+    pressure_max: float | None = None
+
+
+class GrowthInfo(BaseModel):
+    """One growth: a sequence run, the depositions made on one sample (until it is
+    finished, another sample is grown on, or 12 h pass with no fire; however many
+    recordings), or fires made outside Lumi's ops ('manual'). Written by the driver as
+    the chamber fires; `layers` bottom-up, `trains` (get_growth) in firing order."""
+
+    growth_id: int
+    growth_uuid: str = ""
+    kind: str = Field("deposition", description="deposition, sequence or manual")
+    sample_id: int | None = None
+    substrate_id: int | None = None
+    pixel_index: int | None = None
+    project_id: int | None = None
+    sequence_name: str | None = None
+    sequence_version: int | None = None
+    sequence_hash: str | None = None
+    run_id: str | None = None
+    request: dict = Field(default_factory=dict, description="What was asked: the ops that made it, "
+                                                            "the heater's goal and ramp at the start")
+    started_at: float | None = None
+    started_at_iso: str | None = None
+    ended_at: float | None = None
+    ended_at_iso: str | None = None
+    outcome: str = Field("running", description="running, ok, failed, cancelled; interrupted = the node "
+                                                "stopped under it; migrated = rebuilt from experiment rows")
+    message: str | None = None
+    is_dryrun: bool = False
+    no_sample: bool = Field(False, description="A rehearsal with no sample loaded")
+    sample_zero: float | None = Field(None, description="pld-service's sample zero at the start (raw deg)")
+    pyrometer_emissivity: float | None = None
+    laser_test_id: int | None = None
+    laser_meter_ratio: float | None = None
+    laser_source_mj: float | None = None
+    laser_meter_mj: float | None = None
+    total_pulses: int = Field(0, description="Deposition pulses, all layers")
+    actor: str | None = None
+    notes: str | None = None
+    state: str = "active"
+    recordings: list[str] = Field(default_factory=list, description="Recording names (storage finds them)")
+    layers: list[GrowthLayerInfo] = Field(default_factory=list)
+    trains: list[GrowthTrainInfo] = Field(default_factory=list, description="get_growth only")
+
+
+class GrowthList(BaseModel):
+    growths: list[GrowthInfo] = []
+    page: PageInfo = PageInfo()
+
+
+class ListGrowths(ListQuery):
+    sample_id: int | None = None
+    substrate_id: int | None = None
+    project_id: int | None = None
+    kind: str | None = None
+    run_id: str | None = None
+    outcome: str | None = None
+
+
+class GrowthId(BaseModel):
+    growth_id: int
+
+
+class UpdateGrowth(BaseModel):
+    """What a person corrects on a growth: what it is filed under, and notes. What
+    happened (layers, trains) is the recorder's."""
+
+    growth_id: int
+    project_id: int | None = None
+    notes: str | None = None
+    pyrometer_emissivity: float | None = Field(None, gt=0, le=1)
+
+
+class RetireGrowth(BaseModel):
+    growth_id: int
+    retire: bool = True
+
+
 class RegisterSubstrate(BaseModel):
     materials: str = ""
     orientation: str = ""
@@ -1152,7 +1287,9 @@ class SequenceLayer(BaseModel):
     num_pulse: int
     laser_repetition_rate: float
     meter_mj: float | None = Field(None, description="Energy at the meter, from the run's meter_energy step")
-    experiment_id: int | None = Field(None, description="Its growth record (none for a no_sample run)")
+    experiment_id: int | None = Field(None, description="Its experiment row (none for a no_sample run)")
+    growth_id: int | None = Field(None, description="The run's growth (get_growth)")
+    layer_seq: int | None = Field(None, description="This layer's seq in that growth")
 
 
 class SequenceRun(BaseModel):
@@ -1179,6 +1316,7 @@ class SequenceRun(BaseModel):
     sample_name: str | None = None
     recording_name: str | None = Field(None, description="The recording run_sequence started (record)")
     layers: list[SequenceLayer] = Field(default_factory=list, description="Grown so far, in order")
+    growth_id: int | None = Field(None, description="Its growth record (get_growth), as it is written")
     pause_note: str = Field(
         "Pause: a wait stops counting at once; a waited fire stops its train and resume fires "
         "the pulses left as a new train; any other step finishes first ('pausing', then 'paused').",
@@ -1292,6 +1430,9 @@ class LayerInfo(BaseModel):
     started_at: float | None = None
     started_at_iso: str | None = None
     is_dryrun: bool = False
+    growth_id: int | None = Field(None, description="The growth it is a layer of (get_growth)")
+    layer_id: int | None = None
+    layer_seq: int | None = Field(None, description="Its seq within that growth")
 
 
 class SampleDetail(BaseModel):
@@ -1386,6 +1527,8 @@ class AddMeasurement(BaseModel):
     source: str | None = None
     step_id: int | None = None
     record_id: int | None = None
+    growth_id: int | None = Field(None, description="The growth it measures; default: the sample's latest")
+    layer_id: int | None = Field(None, description="The layer, if it measures one")
 
     @model_validator(mode="after")
     def _series_size(self):
@@ -1427,6 +1570,8 @@ class MeasurementInfo(BaseModel):
     series: list[MeasurementSeries] = []
     #: How many series the measurement has, whether or not they were included.
     n_series: int = 0
+    growth_id: int | None = None
+    layer_id: int | None = None
     files: list[MeasurementFileInfo] = []
     source: str | None = None
     #: Epoch seconds. This was a raw SQLite timestamp string before every payload
