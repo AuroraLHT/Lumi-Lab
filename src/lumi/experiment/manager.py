@@ -78,6 +78,9 @@ LASER_TEST_RATE_HZ = 1.0
 LASER_TEST_POLL_S = 1.0
 #: How often set_pressure_setpoint's wait reads the pressure.
 PRESSURE_POLL_S = 1.0
+#: After storage fails to take an event, how long the driver stops sending events to
+#: recordings it did not start (so a missing storage node does not slow every op).
+STORAGE_RETRY_S = 60.0
 # An accepted setpoint that needs no regime switch starts control at once, but the state
 # may still read "armed" until pld-service's next poll cycle publishes it.
 PRESSURE_SETTLE_S = 5.0
@@ -354,6 +357,8 @@ class BaseExperimentManager:
         #: The recording this driver started and has not ended, or None.
         self.recording_name: str | None = None
         self.record_uuid: str | None = None
+        # After a failed event send, when to try storage again (see add_recording_event).
+        self._storage_quiet_until = -math.inf
         # Stashed between begin_set_laser_power() and confirm_laser_power().
         self._pending_laser_power: float | None = None
         #: The excimer energy and meter/source ratio begin_set_laser_power set the
@@ -1490,14 +1495,19 @@ class BaseExperimentManager:
         return emissivity if emissivity and emissivity > 0 else None
 
     async def add_recording_event(self, kind: str, message: str = "", detail: dict | None = None) -> None:
-        """Tell the recording in progress what the driver is doing. Best effort: a
-        storage node that does not answer must never stop the experiment."""
-        if self.recording_name is None:
+        """Tell the recording in progress what the driver is doing, whoever started it
+        (this driver, or the Deck on the storage node directly); storage drops the
+        event when nothing records. Best effort: a storage node that does not answer
+        must never stop the experiment, so after a failure the driver stops asking for
+        a while unless the recording is its own."""
+        if self.recording_name is None and time.monotonic() < self._storage_quiet_until:
             return
         try:
             await asyncio.wait_for(self.storage.add_recording_event(
                 RecordingEventIn(kind=kind, message=message, detail=detail or {})), 5.0)
+            self._storage_quiet_until = -math.inf
         except Exception as exc:
+            self._storage_quiet_until = time.monotonic() + STORAGE_RETRY_S
             log.warning("could not add %r to the recording: %s", kind, exc)
 
     async def finish_experiment_record(

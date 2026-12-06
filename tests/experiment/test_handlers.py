@@ -147,15 +147,22 @@ class FakeStorage:
     def __init__(self) -> None:
         self.requests: list = []
         self.events: list = []
+        self.recording = False  # like the storage node: events only land in a recording
+        self.asked = 0
 
     async def start_recording(self, req) -> StorageStatus:
         self.requests.append(req)
+        self.recording = True
         return StorageStatus(ok=True, message="", project_name=req.project_name, path="/tmp/fake.hdf5")
 
     async def stop_recording(self) -> StorageStatus:
+        self.recording = False
         return StorageStatus(ok=True, message="")
 
     async def add_recording_event(self, req) -> StorageStatus:
+        self.asked += 1
+        if not self.recording:
+            return StorageStatus(ok=False, message="not recording")
         self.events.append(req)
         return StorageStatus(ok=True, message="")
 
@@ -733,7 +740,40 @@ async def test_a_recording_carries_the_experiment_and_hears_about_its_tasks(hand
     assert not handler.readout().is_recording
     await handler.to_temperature(ToTemperature(temperature=200, ramp_rate=10))
     await asyncio.sleep(0.05)
-    assert len(storage.events) == 2  # nothing recording: nothing sent
+    assert len(storage.events) == 2  # nothing recording: storage keeps nothing
+
+
+async def test_a_recording_started_on_storage_still_hears_the_driver(handler):
+    """The Deck can start a recording on the storage node itself; the driver's events
+    (here the gun's standby) still go into it."""
+    storage = handler.manager.storage
+    storage.recording = True  # started elsewhere: the driver has no recording_name
+    assert handler.manager.recording_name is None
+    await handler.manager.add_recording_event("rheed_standby", "1500 mA", {"filament_ma": 1500})
+    await handler.manager.add_recording_event("rheed_resume", "back", {})
+    assert [e.kind for e in storage.events] == ["rheed_standby", "rheed_resume"]
+
+
+async def test_a_storage_node_that_fails_is_left_alone_for_a_while(handler, monkeypatch):
+    """With no recording of its own, the driver stops sending events for STORAGE_RETRY_S
+    after storage fails, so a missing storage node does not slow every op."""
+    from lumi.experiment import manager as mgr
+
+    storage = handler.manager.storage
+    clock = [1000.0]
+    monkeypatch.setattr(mgr.time, "monotonic", lambda: clock[0])
+
+    async def broken(req):
+        storage.asked += 1
+        raise TimeoutError("storage is down")
+
+    monkeypatch.setattr(storage, "add_recording_event", broken)
+    await handler.manager.add_recording_event("note", "a")
+    await handler.manager.add_recording_event("note", "b")
+    assert storage.asked == 1
+    clock[0] += mgr.STORAGE_RETRY_S + 1
+    await handler.manager.add_recording_event("note", "c")
+    assert storage.asked == 2
 
 
 async def test_start_storage_registers_its_project(handler):
