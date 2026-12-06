@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: 9615638a01b1ee04
+# contract_hash: d499fa5d3f17fe67
 
 """Generated clients for the system node."""
 

@@ -140,6 +140,45 @@ async def test_pressure_control_is_armed_first_and_off_clears_the_setpoint(drive
     assert not (await handler.set_pressure(PldPressureRequest(torr=0.1))).ok
 
 
+async def test_the_high_regime_turns_the_bypass_valve_by_band(driver, monkeypatch):
+    # REA 7b06047 / 68b9faf: a setpoint in another band holds the PID on the lower setpoint
+    # while the valve turns (the first turn: at most 1e-2, the open band's top), then goes
+    # to the setpoint asked for; above 1e-1 is refused; manual bypass moves are refused
+    # while control turns the valve.
+    import lumi.pascal.pld.sim_service as sim
+    monkeypatch.setattr(sim, "BYPASS_TURN_S", 3600.0)  # the turn ends when the test says so
+    handler, _, service = driver
+    servicer = service.servicer
+    assert (await handler.set_pressure_control(PldSwitchRequest(on=True))).ok
+    refused = await handler.set_pressure(PldPressureRequest(torr=0.2))
+    assert not refused.ok and "above the high regime's top" in refused.message, refused.message
+    assert (await handler.set_pressure(PldPressureRequest(torr=2e-2))).ok
+    gas = (await handler.chamber_state(Empty())).gas
+    assert (gas.pressure_setpoint, gas.bypass_band) == (2e-2, "middle")
+    assert gas.bypass_band_state == "turning to middle (PID on 1.00e-02 Torr)", gas.bypass_band_state
+    moved = await handler.bypass_move_by(PldBypassStepsRequest(steps=10))
+    assert not moved.ok and "turns the valve by band" in moved.message, moved.message
+
+    servicer._turn_until = 0.0  # the valve is there
+    for _ in range(200):
+        gas = (await handler.chamber_state(Empty())).gas
+        if gas.bypass_band_state.startswith("steady"):
+            break
+        await asyncio.sleep(0.05)
+    assert gas.bypass_band_state == "steady at middle", gas.bypass_band_state
+
+    # Up a band: the PID holds the old (lower) setpoint while the valve turns.
+    assert (await handler.set_pressure(PldPressureRequest(torr=5e-2))).ok
+    gas = (await handler.chamber_state(Empty())).gas
+    assert (gas.pressure_setpoint, gas.bypass_band) == (5e-2, "close")
+    assert gas.bypass_band_state == "turning to close (PID on 2.00e-02 Torr)", gas.bypass_band_state
+
+    assert (await handler.set_pressure_control(PldSwitchRequest(on=False))).ok
+    gas = (await handler.chamber_state(Empty())).gas
+    assert (gas.bypass_band, gas.bypass_band_state) == ("", "")
+    assert (await handler.bypass_move_by(PldBypassStepsRequest(steps=10))).ok
+
+
 async def test_the_growth_log_parses_like_pld_controllers(driver):
     handler, _, _ = driver
     await handler.select_target(PldTargetRequest(target="C"))
@@ -592,6 +631,16 @@ def test_the_bypass_valves_firmware_2_13_fields_map_through():
         approach="from above (MO, then down)"))).bypass
     assert new.position == -4250 and new.travel == 8500 and new.close_pos == -8498 and new.drift == -12
     assert new.open_fraction == 0.5 and new.travels_ended == 3 and new.approach.startswith("from above")
+
+
+def test_the_bypass_band_and_the_close_alarm_map_through():
+    # REA 7b06047: the high regime's bypass band; REA 012aba7: firmware 2.14-ca's close alarm.
+    state = convert.chamber_state(pb.ChamberState(
+        gas=pb.Gas(bypass_band="close", bypass_band_state="settling at close"),
+        bypass=pb.BypassValve(firmware="2.14-ca", close_alarm=True)))
+    assert (state.gas.bypass_band, state.gas.bypass_band_state) == ("close", "settling at close")
+    assert state.bypass.close_alarm and state.bypass.firmware == "2.14-ca"
+    assert not convert.chamber_state(pb.ChamberState()).bypass.close_alarm
 
 
 async def test_zero_sample_calls_the_present_angle_zero_and_moves_nothing(driver):

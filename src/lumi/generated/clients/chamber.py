@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: 9615638a01b1ee04
+# contract_hash: d499fa5d3f17fe67
 
 """Generated clients for the chamber node."""
 
@@ -199,7 +199,7 @@ class ChamberPldClient(CapabilityClient):
         return await self.call("reset_motors")  # type: ignore[return-value]
 
     async def bypass_home(self, req: PldBypassMoveRequest) -> PldReply:
-        """Bypass-valve stepper (positions in full steps at the valve, 10000 per turn, + toward open): find home and call it position 0. Firmware 2.13 homes at the OPEN end, so positions below it are negative and closed is about -state.bypass.travel; firmware 2.7 to 2.11 homes at the close end (250 steps above the switch; 100 on 2.9+) with positive positions. Works unhomed. Bypass ops refuse with ok=false (not homed, out of range, no board, firmware not 2.7 to 2.11 or 2.13, Motor Stop latched, or moves disabled: state.bypass.motion_enabled false); state.bypass shows the board. Not yet run by pld-service on the board."""
+        """Bypass-valve stepper (positions in full steps at the valve, 10000 per turn, + toward open): find home and call it position 0. Firmware 2.13 and 2.14 home at the OPEN end, so positions below it are negative and closed is about -state.bypass.travel; firmware 2.7 to 2.11 homes at the close end (250 steps above the switch; 100 on 2.9+) with positive positions. Works unhomed. Bypass ops refuse with ok=false (not homed, out of range, no board, firmware not 2.7 to 2.11, 2.13, 2.14 or 2.14-ca, Motor Stop latched, moves disabled: state.bypass.motion_enabled false, or pressure control turning the valve by band: state.gas.bypass_band_state not empty); state.bypass shows the board. bypass_stop always works."""
         return await self.call("bypass_home", req)  # type: ignore[return-value]
 
     async def bypass_open_fully(self, req: PldBypassMoveRequest) -> PldReply:
@@ -275,7 +275,7 @@ class ChamberPldClient(CapabilityClient):
         return await self.call("set_mfc_flow", req)  # type: ignore[return-value]
 
     async def set_pressure(self, req: PldPressureRequest) -> PldReply:
-        """Pressure-control setpoint, Torr. The setpoint picks the regime: low (<= 2e-4, IG1, flow table) or high (3e-3..1, CDG, PID); between them is refused. Switching regimes moves valves and the ion gauge first."""
+        """Pressure-control setpoint, Torr. The setpoint picks the regime: low (<= 2e-4, IG1, flow table) or high (3e-3..1e-1, CDG, PID); between them and above 1e-1 is refused. Switching regimes moves valves and the ion gauge first. In the high regime pld-service turns the bypass valve by band (open to 1e-2, middle to 3e-2, close to 1e-1), holding the PID on the lower setpoint while it turns: the pressure is reached once state.gas.bypass_band_state starts with 'steady'."""
         return await self.call("set_pressure", req)  # type: ignore[return-value]
 
     async def set_pressure_control(self, req: PldSwitchRequest) -> PldReply:

@@ -1,8 +1,3 @@
-// VENDORED from the REA repo on the PLD PC (ENMAWDREN033081), control/proto/pld.proto,
-// branch decode-program at db57676 (bypass valve firmware 2.13: home at the open end, MK/MT calibration;
-// identical apart from line endings). That file is the source of truth: when pld-service changes, copy it over this one (keeping this
-// header) and run scripts/gen_pld_stubs.sh.
-//
 // PLD control service: the local gRPC interface (127.0.0.1 only).
 //
 // One service owns the serial ports (or the twin) and enforces every safety rule; the GUI,
@@ -420,7 +415,7 @@ message BypassValve {
   string error = 15;  // the last link or board error, "" = none
   double max_rpm = 16;  // [bypass] caps
   double max_steps = 17;
-  double open_fraction = 18;  // position / open_position; NaN unless homed and both known
+  double open_fraction = 18;  // fw 2.13+: (position + travel) / travel, 0 = closed, 1 = open (home); older: position / open_position; NaN unless homed and known
   // [bypass] motion = 1 (the default again since 2026-11-30). false: Home, OpenFully, MoveTo and
   // MoveBy are refused (ok=false); Stop, Release and SetSpeed still work.
   bool motion_enabled = 19;
@@ -436,6 +431,11 @@ message BypassValve {
   uint32 travels_ended = 26;  // counts EVT TRAVEL lines (a waiting client watches it)
   string approach = 27;  // how MoveTo approaches now: "direct", "from below (MC, then up)", "from above (MO, then down)"
   double close_pos = 28;  // 2.13: where the last MC parked (about -travel); NaN = none
+  // fw 2.14-ca (close-alarm variant): the close switch pressed during a move (EVT ALARM code=10
+  // reason=close_switch; the move goes on); latched by the board until the next MO or MK. false before 2.14-ca.
+  // On 2.14-ca travel / close_pos are the close end set by hand (MK), MC is a plain move there, and
+  // soft_close is always 0.
+  bool close_alarm = 29;
 }
 
 // The RHEED controller as the service's handset cycle sees it (every 50 ms). Units, never
@@ -657,6 +657,13 @@ message Gas {
   double pressure_kd = 12;
   repeated FlowPoint pressure_table = 13;  // low regime: recorded flow -> IG1 pressure, both valves open
   string pressure_switch_step = 14;  // while switching regimes: the step running now
+  // High regime with [pressure] bypass_auto = 1 (user, 2026-12-04): the bypass valve's band, "open",
+  // "middle" or "close" (where pressure control last turned it; "" = not known or not in use), and what
+  // it is doing: "turning to <band>", "settling at <band>", "steady at <band>", "valve not turned to
+  // <band>: <why>", "waiting for the bypass motor ...", or "" when not in use. A failed or stopped turn
+  // switches pressure control off (an interlock event).
+  string bypass_band = 15;
+  string bypass_band_state = 16;
 }
 
 message FlowPoint {
