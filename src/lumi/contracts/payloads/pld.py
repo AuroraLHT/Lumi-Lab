@@ -174,8 +174,10 @@ class PldGas(BaseModel):
     bypass_band_state: str = Field(
         "", description="'turning to <band> (PID on <hold> Torr)', 'settling at <band>', 'steady at <band>', "
                         "'valve not turned to <band>: <why>', 'waiting for the bypass motor ...', or '' when "
-                        "not in use. The pressure is reached only once it starts with 'steady'. A failed or "
-                        "stopped turn switches pressure control off (an interlock event)")
+                        "not in use. The pressure is reached only once it starts with 'steady'. 'valve not turned' "
+                        "means no turn was started (the valve cannot move): a warning, control stays on "
+                        "with the valve where it is. A turn that started and then failed or was stopped "
+                        "sets MFC1 to 0 and switches pressure control off (an interlock event)")
 
     @model_validator(mode="after")
     def _control_state(self) -> "PldGas":

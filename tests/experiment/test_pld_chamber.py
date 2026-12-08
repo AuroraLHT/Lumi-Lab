@@ -878,6 +878,23 @@ async def test_the_wait_ends_only_once_the_bypass_valve_is_steady(fake, monkeypa
         "regulating", "middle", "steady at middle")
 
 
+async def test_the_wait_fails_soon_when_the_bypass_valve_cannot_turn(fake, monkeypatch):
+    # DRY-FULL-04 prep: with [bypass] motion = 0 pld-service starts no turn and keeps the PID
+    # on; the wait says so after PRESSURE_SETTLE_S instead of running out its timeout.
+    import lumi.experiment.manager as manager_module
+    monkeypatch.setattr(manager_module, "PRESSURE_POLL_S", 0.01)
+    monkeypatch.setattr(manager_module, "PRESSURE_SETTLE_S", 0.05)
+    handler, client = fake
+    client.state.gas = PldGas(pressure_control=True, pressure_setpoint=0.02, pressure_gauge="CDG10",
+                              pressure_mode="high (PID)", bypass_band_state=(
+                                  "valve not turned to middle: bypass motor movement is disabled "
+                                  "([bypass] motion = 0)"))
+    client.state.pressures = PldPressures(cdg10=0.0105)
+    with pytest.raises(RuntimeError, match="motion = 0.*control stays on"):
+        await asyncio.wait_for(handler.set_pressure_setpoint(
+            SetPressureSetpoint(pressure=0.02, wait=True, wait_timeout_s=60)), 5)
+
+
 async def test_a_setpoint_needing_no_switch_waits_out_a_stale_armed_state(fake, monkeypatch):
     # DRY-FULL-02: armed with the valves already in the high regime, pld-service starts
     # control at once but publishes it at its next poll cycle; the wait read "armed" and

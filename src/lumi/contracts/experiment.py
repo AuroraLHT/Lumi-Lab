@@ -526,7 +526,8 @@ DRIVER = Capability(
                "to the setpoint's band (open to 1e-2, middle to 3e-2, close to 1e-1), "
                "holding the lower of the old and new setpoints while it turns; a failed "
                "turn switches control off. wait=true returns once regulating within "
-               "`tolerance` of it with the valve steady (bypass_band_state), and fails if control stops or the setpoint changes meanwhile. "
+               "`tolerance` of it with the valve steady (bypass_band_state), and fails if control stops or the setpoint changes meanwhile, "
+               "or within ~5 s if the valve cannot turn ('valve not turned to <band>: <why>'; control then stays on). "
                "Under --use-legacy-mi-mode on the real chamber a person sets it by "
                "hand: a `pressure` pending confirmation, resolved with confirm. Read "
                "it back with get_current_pressure before heating or growing.",

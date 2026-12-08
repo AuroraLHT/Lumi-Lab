@@ -936,6 +936,7 @@ class BaseExperimentManager:
     async def _wait_for_pressure(self, torr: float, tolerance: float, timeout_s: float,
                                  message: str) -> dict:
         deadline = time.monotonic() + timeout_s
+        stuck_since = None  # when "valve not turned" was first seen in a row
         while True:
             result = await self._pressure_result(message)
             state, setpoint, reading = result["state"], result["setpoint"], result["reading"]
@@ -950,6 +951,18 @@ class BaseExperimentManager:
             if (state == "regulating" and reading and abs(reading / torr - 1) <= tolerance
                     and (not band_state or band_state.startswith("steady"))):
                 return result
+            # The valve cannot move (motion off, not homed, Motor Stop...): pld-service keeps
+            # the PID on with the valve where it is, but the band is never reached, so say so
+            # now rather than at the timeout (user, 2026-12-07). Seen for PRESSURE_SETTLE_S in
+            # a row, so a state left over from the previous setpoint does not count.
+            if band_state.startswith("valve not turned"):
+                stuck_since = stuck_since or time.monotonic()
+                if time.monotonic() - stuck_since >= PRESSURE_SETTLE_S:
+                    raise RuntimeError(
+                        f"the bypass {band_state}; pressure control stays on with the valve where it "
+                        f"is (reading {reading}): fix the valve, or switch control off")
+            else:
+                stuck_since = None
             if time.monotonic() > deadline:
                 raise RuntimeError(
                     f"pressure not within {tolerance:.0%} of {torr:.3g} Torr after {timeout_s:g} s "
