@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import io
 import logging
+import time
 from pathlib import Path
 
 from lumi.base.camera.fiducials import FiducialStatsConfig, FiducialStatsWorker, FiducialStore
@@ -286,15 +287,58 @@ def build_scene_renderer(model: ChamberModel) -> ChamberSceneRenderer:
     return ChamberSceneRenderer(model, holder, mask)
 
 
+class PldSceneSource:
+    """The sim camera's scene from pld-service's live state, for `--camera sim` against
+    a pld-service twin: the overlay reads `Substrate` and `Mask1` off `snapshot()`, as
+    it does off the simulator's ChamberModel. Without it the twin's sim camera showed a
+    still image, so nothing on it moved with the mask and auto_align_center_mask could
+    find no slit (HZO twin dry run, 2026-11-20).
+
+    The sample is drawn at the raw angle, the one shown plus [motion] sample_zero: setting
+    a zero moves nothing in the chamber, so it must not turn the picture either. The zero
+    is read from the service's settings at most every `ZERO_EVERY_S`, so a "Set 0 here"
+    from pld-gui shows within that."""
+
+    ZERO_EVERY_S = 2.0
+
+    def __init__(self, state_monitor, client=None) -> None:
+        self.state_monitor = state_monitor
+        self.client = client
+        self._zero = 0.0
+        self._zero_read = float("-inf")
+
+    def _sample_zero(self) -> float:
+        now = time.monotonic()
+        if self.client is not None and now - self._zero_read >= self.ZERO_EVERY_S:
+            self._zero_read = now
+            try:
+                reply = self.client.settings(timeout=1.0)
+                self._zero = next((float(s.value) for s in reply.settings
+                                   if (s.section, s.key) == ("motion", "sample_zero")), 0.0)
+            except Exception:  # unreachable for now: keep the last zero
+                pass
+        return self._zero
+
+    def snapshot(self) -> dict:
+        from lumi.pascal.pld.columns import values_from_state  # no grpc in columns
+
+        latest = self.state_monitor.latest
+        if latest is None:
+            return {}
+        values = values_from_state(latest)
+        values["Substrate"] = (values["Substrate"] + self._sample_zero()) % 360
+        return values
+
+
 def build_camera(src: str, model: ChamberModel | None = None, kind: str | None = None):
     """The chamber's own webcam. Returns (camera, height, width).
 
     `kind` is "webcam" or "sim"; None picks the webcam for `path` and the simulated
     camera otherwise. "sim" with `path` is for a pld-service twin on a PC with no webcam.
 
-    `model` is the live chamber model from `build_simulated_chamber` -- only ever set
-    for `--src sim`, where it drives the rotation/mask overlay (see
-    `build_scene_renderer`). Without it the sim camera shows the plain asset.
+    `model` is the live chamber model from `build_simulated_chamber` for `--src sim`,
+    or a `PldSceneSource` for a pld-service twin; it drives the rotation/mask overlay
+    (see `build_scene_renderer`). Without it the sim camera shows the plain asset.
     """
     if (kind or ("webcam" if src == "path" else "sim")) == "webcam":
         cfg = settings.pascal.webcam
@@ -334,6 +378,9 @@ def build_camera(src: str, model: ChamberModel | None = None, kind: str | None =
             gamma=cfg.gamma,
             max_intensity=cfg.max_intensity,
             frame_transform=build_scene_renderer(model).render if model is not None else None,
+            noise_read=float(cfg.get("noise_read", 0.0) or 0.0),
+            noise_shot=float(cfg.get("noise_shot", 0.0) or 0.0),
+            noise_flicker=float(cfg.get("noise_flicker", 0.0) or 0.0),
         ),
         name=cfg.name,
         daemon=True,
@@ -358,13 +405,21 @@ def build_jpeg_encoder(camera, camera_queue) -> JpegEncoder:
     )
 
 
-def build_fiducials(camera_queue, store_path: str | None = None):
+def build_fiducials(camera_queue, store_path: str | None = None, simulated: bool = False):
     """The chamber camera's fiducial markers. Returns (store, stats_worker).
+
+    A simulated camera keeps its own file (`sim_store_path`): a marker drawn on the
+    twin's image means nothing on the real webcam's, and a production start must not
+    pick one up (DRY-FULL-02's mask-center was drawn on the twin).
 
     `.get(..., default)` rather than attribute access, so a machine-local settings.toml
     that predates this section keeps working.
     """
-    path = _resolve(store_path or settings.get("pascal.fiducials.store_path", "cfg/chamber_fiducials.json"))
+    if store_path is None:
+        store_path = (settings.get("pascal.fiducials.sim_store_path", "cfg/chamber_fiducials.sim.json")
+                      if simulated else settings.get("pascal.fiducials.store_path", "cfg/chamber_fiducials.json"))
+    path = _resolve(store_path)
+    log.info("chamber fiducial markers: %s (%s camera)", path, "simulated" if simulated else "real")
     store = FiducialStore(path)
     worker = FiducialStatsWorker(
         store,

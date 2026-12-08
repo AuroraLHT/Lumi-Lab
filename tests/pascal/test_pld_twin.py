@@ -56,7 +56,7 @@ class HandlerBus:
     def __init__(self, handler) -> None:
         self.handler = handler
 
-    async def call(self, op, req=None):
+    async def call(self, op, req=None, *, actor=None):
         return await getattr(self.handler, op)(req if req is not None else Empty())
 
     async def chamber_state(self):
@@ -134,7 +134,7 @@ async def test_the_experiment_driver_drives_the_chamber(handler):
     await chamber.set_mfc_flow(1, 2.0)
     await chamber.start_logging("twin_run", 1)
     readings = await chamber.readings()
-    assert readings["TG No."] == 2 and readings["Mask1"] == pytest.approx(10.0, abs=0.05)
+    assert readings["TG No."] == 1 and readings["Mask1"] == pytest.approx(10.0, abs=0.05)
     state = await h.chamber_state(Empty())
     assert state.motion.target == "B"
     assert state.motion.mask_position == pytest.approx(10.0, abs=0.05)
@@ -149,7 +149,7 @@ async def test_the_experiment_driver_drives_the_chamber(handler):
     assert path.name == "twin_run.csv"
     with path.open(newline="") as f:
         row = process_row(list(csv.DictReader(f))[-1])
-    assert row["TG No."] == "2" and row["Mask1"] == "10.00"
+    assert row["TG No."] == "1" and row["Mask1"] == "10.00"
 
 
 async def test_a_fire_reports_its_own_missed_shots(handler):
@@ -645,3 +645,31 @@ async def _bypass_moves(h):
     # A MoveTo ended by the close switch at its target 0 is a success (af2d57e).
     reply = await h.bypass_move_to(PldBypassStepsRequest(steps=0, wait=True))
     assert reply.ok, reply.message
+
+
+async def test_the_experiment_drivers_rheed_on_and_off(handler):
+    # lumi.experiment.rheed_gun at the lab's operating values, on the twin's gun.
+    from lumi.experiment.rheed_gun import RheedGun, RheedGunSettings
+
+    h = handler
+    assert (await h.rheed_all_off(Empty())).ok  # a known start
+    await until_state(h, lambda s: not (s.rheed.filament_on or s.rheed.hv_on))
+    gun = RheedGun(PldChamber(HandlerBus(h)), RheedGunSettings(emission_settle_s=1.0))
+    # The agent's search: two steps up, then stop one step back.
+    result = await gun.on(judge="agent")
+    assert result["searching"] and not (await h.chamber_state(Empty())).rheed.focus_on
+    await gun.step_up()
+    result = await gun.step_up()
+    print(result["message"])
+    steps = result["emission_steps"]
+    assert [s["filament_ma"] for s in steps] == [1800.0, 1850.0, 1900.0]
+    assert all(s["emission_ua"] > 0 for s in steps)
+    result = await gun.finish(1850.0)
+    r = (await h.chamber_state(Empty())).rheed
+    assert r.filament_on and r.hv_on and r.focus_on and r.x_on and r.y_on
+    assert r.filament_set_ma == 1850.0 and r.hv_readback_kv == pytest.approx(25.0, abs=0.5)
+    assert (r.focus_set_ma, r.x_set_ma, r.y_set_ma) == (476.0, -61.0, 223.0)
+
+    result = await gun.off()
+    assert not (result["gun"]["filament_on"] or result["gun"]["hv_on"])
+    assert (await h.rheed_all_off(Empty())).ok  # focus, X and Y off too, for the next test

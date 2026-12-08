@@ -15,7 +15,8 @@ driver depends on them --
   it, PERMISSION_DENIED with another client holding it, as pld-service -- and
   AcquireControl is refused while another client holds it, unless forced;
 - `wait` blocks until the model gets there;
-- pressure: the low/high regimes and the refused gap between them, with IG1 off and
+- pressure: the low/high regimes and the refused gap between them, the high regime's
+  bypass bands (the valve turn is a 20 s wait, the valve itself does not move), with IG1 off and
   MV10 closed in the high regime;
 - the pyrometer reads NaN below its range, as the real one does (the legacy simulator
   floors it at Pyro_min instead, which is PLD Controller's display);
@@ -40,15 +41,27 @@ from concurrent import futures
 
 import grpc
 
+from lumi.config import settings
 from lumi.pascal.pld.proto import pld_pb2 as pb
 from lumi.pascal.pld.proto import pld_pb2_grpc as pb_grpc
 from lumi.pascal.sim.model import ChamberModel
 
 log = logging.getLogger(__name__)
 
+#: The chamber's targets, as pld-service ships its `[target_names]` (REA 5352040, from
+#: PLD Controller's PLDconfig.ini on 2026-11-20).
+SIM_TARGET_NAMES = {"A": "SpotSizeCrys", "B": "TbFeO3", "C": "La0.7Sr0.3MnO3",
+                    "D": "Sm2Mo2O7+x", "E": "SrRuO3", "F": "Hf0.5Zr0.5O2"}
+
 NAN = float("nan")
 LOW_REGIME_MAX = 2e-4
 HIGH_REGIME_MIN = 3e-3
+#: The high regime's bypass bands (REA 7b06047, [pressure] bypass_auto = 1): the valve is
+#: open up to 1e-2 Torr, middle up to 3e-2, closed (MC) up to 1e-1, the regime's top.
+BYPASS_BANDS = (("open", 1e-2), ("middle", 3e-2), ("close", 1e-1))
+HIGH_REGIME_MAX = BYPASS_BANDS[-1][1]
+BYPASS_TURN_S = 20.0  # a band change's valve turn (MO, then the position), chamber seconds
+BYPASS_STEADY_BAND = 0.03  # "steady" once the pressure is within 3% of the setpoint
 HV_CAPS = (18.5, 25.5)
 ENERGY_CAPS = (100.0, 400.0)
 LASER_WARMUP_S = 8.0  # OFF,WAIT after OPMODE=ON
@@ -87,6 +100,15 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
         self.controller = ""
         self.valves = {"MV10": True, "MV11": True, "FV1": True, "MV3": False, "FV3": True, "RV3": False}
         self.ig1_on = True
+        # Pressure control enabled with no setpoint yet: "armed", nothing moved.
+        self.pressure_armed = False
+        # The bypass band pressure control last turned the valve to, the setpoint asked for,
+        # and while the valve turns (REA 68b9faf) the setpoint the PID holds and when the
+        # turn ends (monotonic). The turn itself does not move self.bypass.
+        self.bypass_band = ""
+        self.pressure_request = 0.0
+        self._band_hold: float | None = None
+        self._turn_until = 0.0
         self.ig3_on = True
         self.threshold_on = False
         self.auto_spin, self.auto_twist = True, True  # pld-service's default from 2026-11-06
@@ -105,6 +127,8 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
                        "last_end": "", "moves_ended": 0}
         self.bypass_motion = True  # [bypass] motion (be75673; off by default there, on here for the tests)
         self.read_only = False  # reported only, as hardware without --allow-operations would
+        # [motion] sample_zero (REA 0a3b850): the raw sample angle shown and moved to as 0.
+        self.sample_zero = 0.0
         self._subscribers: list[queue.Queue] = []
 
     # --- helpers ------------------------------------------------------------------
@@ -165,6 +189,7 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
             temperature = m.temperature_true
             if c.temperature_noise:
                 temperature += m._rng.gauss(0.0, c.temperature_noise)
+            self._band_tick()
             high = m.pressure_setpoint >= HIGH_REGIME_MIN
             p = m.true_pressure
             busy_target = m.rotation.busy
@@ -191,7 +216,8 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
                 ),
                 motion=pb.Motion(
                     target_angle=m.rotation.position, target="" if busy_target else m.target_slot,
-                    sample_angle=m.sample_rot.position, mask_position=m.mask1.position,
+                    sample_angle=(m.sample_rot.position - self.sample_zero) % 360,
+                    mask_position=m.mask1.position,
                     rheed_gun_x=m.rheed_gun_x.position,
                     axes={
                         name: pb.STOPPED if self.motors_stopped else (pb.MOVING if axis.busy else pb.IDLE)
@@ -211,10 +237,14 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
                     mfc1_setpoint=m.mfc_set[1], mfc1_flow=m.mfc_moni[1],
                     pumping="throttled" if not self.valves.get("MV10") else "full",
                     pressure_control=m.pressure_control,
-                    pressure_setpoint=m.pressure_setpoint if m.pressure_setpoint > 0 else NAN,
+                    pressure_setpoint=(self.pressure_request if m.pressure_control and self.pressure_request > 0
+                                       else NAN),
                     pressure_gauge=m.pressure_gauge,
-                    pressure_mode=("high (PID)" if high else "low (table)") if m.pressure_setpoint > 0 else "",
+                    pressure_mode=(("high (PID)" if high else "low (table)") if m.pressure_control
+                                   else "armed" if self.pressure_armed else "off"),
                     flow_min=self.flow_limits[0], flow_max=self.flow_limits[1],
+                    bypass_band=self.bypass_band if m.pressure_control else "",
+                    bypass_band_state=self._band_state(),
                 ),
                 sample_shutter_away=m.shutter_open,
                 interlocks=[f"laser {code} {meaning}" for code, meaning in filter(None, [self.laser_interlock])],
@@ -260,6 +290,32 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
 
     def GetState(self, request, context):
         return self._state()
+
+    def GetSettings(self, request, context):
+        """The one setting Lumi reads: `[target_names]`, the material in each slot
+        (`pascal.sim.target_names`, defaulting to the chamber's own, as pld-service ships
+        them)."""
+        names = {**SIM_TARGET_NAMES, **dict(settings.get("pascal.sim.target_names", {}) or {})}
+        return pb.SettingsReply(file="(Lumi simulator)", settings=[
+            *(pb.Setting(section="target_names", key=slot, value=str(names.get(slot, "")), live=True,
+                         help=f"Material in slot {slot}") for slot in "ABCDEF"),
+            pb.Setting(section="motion", key="sample_zero", value=f"{self.sample_zero:g}", unit="°", live=True,
+                       help="The PLC's sample angle shown as 0°")])
+
+    def SetSettings(self, request, context):
+        """Only [motion] sample_zero, the one setting Lumi writes (zero_sample)."""
+        self._require_control(context)
+        for change in request.changes:
+            if (change.section, change.key) != ("motion", "sample_zero"):
+                return self._no(f"[{change.section}] {change.key}: not settable on the simulator")
+            try:
+                zero = float(change.value)
+            except ValueError:
+                return self._no(f"[motion] sample_zero: {change.value!r} is not a number")
+            if not 0.0 <= zero < 360.0:
+                return self._no("[motion]: sample_zero must be an angle in 0..360 (degrees)")
+            self.sample_zero = zero
+        return self._ok("settings changed")
 
     def WatchState(self, request, context):
         period = 1.0 / request.rate_hz if request.rate_hz > 0 else 0.1
@@ -321,7 +377,8 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
     def SetSamplePosition(self, request, context):
         if request.speed_mm_s or request.accel_mm_s_per_ms:
             return self._no("sample move refused: speed and accel can be set for Mask1 only")
-        return self._motion(request, context, lambda: self.model.set_sample_angle(request.position),
+        raw = (request.position + self.sample_zero) % 360  # the goal is from sample_zero
+        return self._motion(request, context, lambda: self.model.set_sample_angle(raw),
                             f"sample {request.position:g}")
 
     def SetRheedGunX(self, request, context):
@@ -332,7 +389,7 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
 
     def _named_axes(self):
         m = self.model
-        return (("TG", m.rotation), ("Mask1", m.mask1), ("RHEED gun X", m.rheed_gun_x), ("Substrate", m.sample_rot))
+        return (("TG", m.rotation), ("Mask1", m.mask1), ("RHEED gun X", m.rheed_gun_x), ("Sample", m.sample_rot))
 
     def StopMotors(self, request, context):
         # Any client, with or without control, as StopFire.
@@ -343,7 +400,7 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
             for name, axis in self._named_axes():
                 if axis.busy:
                     axis.target = axis.position
-                    if name != "Substrate":  # the sample rotation has no home
+                    if name != "Sample":  # the sample rotation has no home
                         self.homing_needed.add(name)
             if m._pending_slot is not None:
                 m._pending_slot, m.target_slot = None, ""
@@ -376,10 +433,15 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
             open_fraction=b["position"] / b["open_position"] if known else NAN,
             close_switch=b["homed"] and b["position"] == 0, open_switch=b["position"] >= self.BYPASS_TRAVEL,
             rpm=b["rpm"], last_end=b["last_end"], moves_ended=b["moves_ended"], max_rpm=60.0, max_steps=0.0,
-            motion_enabled=self.bypass_motion)
+            motion_enabled=self.bypass_motion,
+            # Firmware 2.13's fields; pld-service reports NaN for them on older firmware, as this board is.
+            soft_close=NAN, travel=NAN, drift=NAN, close_pos=NAN)
 
     def _bypass_go(self, context, position: float) -> pb.OperationReply:
         self._require_control(context)
+        if self._band_state():
+            return self._no(f"bypass move refused: pressure control turns the valve by band "
+                            f"({self._band_state()}); BypassStop still works")
         if self.motors_stopped:
             return self._no("BypassMove refused: the motors are stopped (Motor Stop latched): ResetMotors first")
         if not self.bypass_motion:
@@ -596,33 +658,96 @@ class SimChamberServicer(pb_grpc.ChamberServicer):
         self.valves["MV11"] = True
 
     def SetPressure(self, request, context):
+        # pld-service's order: control first (armed), then the setpoint, which switches
+        # the valves to its regime and starts control. The switch is instant here.
         self._require_control(context)
         torr = request.torr
         if LOW_REGIME_MAX < torr < HIGH_REGIME_MIN:
             return self._no(f"{torr:.2e} Torr is between the low (<= {LOW_REGIME_MAX:.0e}) and "
                             f"high (>= {HIGH_REGIME_MIN:.0e}) regimes")
-        if torr > 1.0:
-            return self._no("above 1 Torr")
+        if torr > HIGH_REGIME_MAX:
+            return self._no(f"{torr:.2e} Torr is above the high regime's top ({HIGH_REGIME_MAX:.0e} Torr)")
         m = self.model
+        if not (m.pressure_control or self.pressure_armed):
+            return self._no("pressure setpoint refused: pressure control is off "
+                            "(SetPressureControl on first, then SetPressure)")
         if request.gauge:
             m.select_pressure_gauge(request.gauge)
-        m.set_pressure(torr)
-        if m.pressure_control:
-            self._apply_regime(torr)
+        regime = "high" if torr >= HIGH_REGIME_MIN else "low"
+        retarget = m.pressure_control and (m.pressure_setpoint >= HIGH_REGIME_MIN) == (regime == "high")
+        old = self.pressure_request if retarget else None
+        self.pressure_request = torr
+        m.set_pressure(self._band_setpoint(torr, old if regime == "high" else None))
+        self._apply_regime(torr)
+        m.set_mfc_control(True)
+        m.set_pressure_control(True)
+        self.pressure_armed = False
         if request.wait:
             tolerance = request.tolerance or 0.1
-            if not self._wait(lambda: abs(m.true_pressure - torr) <= tolerance * torr):
+            def reached():
+                self._band_tick()
+                return self._band_hold is None and abs(m.true_pressure - torr) <= tolerance * torr
+            if not self._wait(reached):
                 return self._no(f"pressure did not settle at {torr:.2e} Torr in time")
-        return self._ok()
+        gauge = m.pressure_gauge
+        if retarget:
+            return self._ok(f"pressure setpoint {torr:.3e} Torr on {gauge}, {regime} regime (control on)")
+        return self._ok(f"pressure setpoint {torr:.3e} Torr on {gauge}, {regime} regime: "
+                        f"pressure control on, {regime} regime: {torr:.3e} Torr on {gauge}")
+
+    def _band_setpoint(self, torr: float, old: float | None) -> float:
+        """The setpoint the PID takes now for `torr` (old: the high-regime setpoint control
+        had, or None). Low regime: no band. A new band turns the valve while the PID holds
+        the lower of old and new; the first turn (no old) holds min(torr, the open band's
+        top), since it starts fully open."""
+        if torr < HIGH_REGIME_MIN:
+            self.bypass_band, self._band_hold = "", None
+            return torr
+        band = next(name for name, top in BYPASS_BANDS if torr <= top)
+        if band == self.bypass_band and self._band_hold is None:
+            return torr
+        hold = min(torr, old if old is not None else BYPASS_BANDS[0][1])
+        self.bypass_band, self._band_hold = band, hold
+        self._turn_until = time.monotonic() + BYPASS_TURN_S / self.time_scale
+        return hold
+
+    def _band_tick(self) -> None:
+        """The valve turn ends: the PID goes to the setpoint asked for."""
+        if self._band_hold is not None and time.monotonic() >= self._turn_until:
+            self._band_hold = None
+            if self.model.pressure_control:
+                self.model.set_pressure(self.pressure_request)
+
+    def _band_state(self) -> str:
+        if not (self.bypass_band and self.model.pressure_control):
+            return ""
+        if self._band_hold is not None:
+            return f"turning to {self.bypass_band} (PID on {self._band_hold:.2e} Torr)"
+        torr = self.pressure_request
+        if torr > 0 and abs(self.model.true_pressure - torr) <= BYPASS_STEADY_BAND * torr:
+            return f"steady at {self.bypass_band}"
+        return f"settling at {self.bypass_band}"
 
     def SetPressureControl(self, request, context):
         self._require_control(context)
         m = self.model
         if request.on:
-            self._apply_regime(m.pressure_setpoint)
-            m.set_mfc_control(True)
-        m.set_pressure_control(request.on)
-        return self._ok()
+            if m.pressure_control:
+                return self._ok(f"pressure control already on: regulating to "
+                                f"{self.pressure_request:.3e} Torr on {m.pressure_gauge}")
+            if self.pressure_armed:
+                return self._ok("pressure control already armed: SetPressure starts it")
+            self.pressure_armed = True
+            return self._ok(f"pressure control armed, nothing moved (MFC1 left at "
+                            f"{m.mfc_set[1]:.2f} sccm): SetPressure starts the regime switch or control")
+        if not (m.pressure_control or self.pressure_armed):
+            return self._ok("pressure control already off")
+        m.set_pressure_control(False)
+        m.set_pressure(0.0)  # cleared: the next control needs a setpoint again
+        self.pressure_request = 0.0
+        self.bypass_band, self._band_hold = "", None
+        self.pressure_armed = False
+        return self._ok(f"pressure control off, setpoint cleared; MFC1 left at {m.mfc_set[1]:.2f} sccm")
 
     def SetPressureFlowLimits(self, request, context):
         self._require_control(context)

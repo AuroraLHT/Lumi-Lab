@@ -229,7 +229,7 @@ class BypassRequest(_message.Message):
     def __init__(self, value: _Optional[float] = ..., wait: _Optional[bool] = ...) -> None: ...
 
 class BypassValve(_message.Message):
-    __slots__ = ("present", "connected", "port", "firmware", "state", "position", "homed", "open_position", "close_switch", "open_switch", "energized", "rpm", "last_end", "moves_ended", "error", "max_rpm", "max_steps", "open_fraction", "motion_enabled")
+    __slots__ = ("present", "connected", "port", "firmware", "state", "position", "homed", "open_position", "close_switch", "open_switch", "energized", "rpm", "last_end", "moves_ended", "error", "max_rpm", "max_steps", "open_fraction", "motion_enabled", "soft_close", "travel", "drift", "drift_alarm", "last_alarm", "last_travel", "travels_ended", "approach", "close_pos", "close_alarm")
     PRESENT_FIELD_NUMBER: _ClassVar[int]
     CONNECTED_FIELD_NUMBER: _ClassVar[int]
     PORT_FIELD_NUMBER: _ClassVar[int]
@@ -249,6 +249,16 @@ class BypassValve(_message.Message):
     MAX_STEPS_FIELD_NUMBER: _ClassVar[int]
     OPEN_FRACTION_FIELD_NUMBER: _ClassVar[int]
     MOTION_ENABLED_FIELD_NUMBER: _ClassVar[int]
+    SOFT_CLOSE_FIELD_NUMBER: _ClassVar[int]
+    TRAVEL_FIELD_NUMBER: _ClassVar[int]
+    DRIFT_FIELD_NUMBER: _ClassVar[int]
+    DRIFT_ALARM_FIELD_NUMBER: _ClassVar[int]
+    LAST_ALARM_FIELD_NUMBER: _ClassVar[int]
+    LAST_TRAVEL_FIELD_NUMBER: _ClassVar[int]
+    TRAVELS_ENDED_FIELD_NUMBER: _ClassVar[int]
+    APPROACH_FIELD_NUMBER: _ClassVar[int]
+    CLOSE_POS_FIELD_NUMBER: _ClassVar[int]
+    CLOSE_ALARM_FIELD_NUMBER: _ClassVar[int]
     present: bool
     connected: bool
     port: str
@@ -268,7 +278,17 @@ class BypassValve(_message.Message):
     max_steps: float
     open_fraction: float
     motion_enabled: bool
-    def __init__(self, present: _Optional[bool] = ..., connected: _Optional[bool] = ..., port: _Optional[str] = ..., firmware: _Optional[str] = ..., state: _Optional[str] = ..., position: _Optional[float] = ..., homed: _Optional[bool] = ..., open_position: _Optional[float] = ..., close_switch: _Optional[bool] = ..., open_switch: _Optional[bool] = ..., energized: _Optional[bool] = ..., rpm: _Optional[float] = ..., last_end: _Optional[str] = ..., moves_ended: _Optional[int] = ..., error: _Optional[str] = ..., max_rpm: _Optional[float] = ..., max_steps: _Optional[float] = ..., open_fraction: _Optional[float] = ..., motion_enabled: _Optional[bool] = ...) -> None: ...
+    soft_close: float
+    travel: float
+    drift: float
+    drift_alarm: bool
+    last_alarm: str
+    last_travel: str
+    travels_ended: int
+    approach: str
+    close_pos: float
+    close_alarm: bool
+    def __init__(self, present: _Optional[bool] = ..., connected: _Optional[bool] = ..., port: _Optional[str] = ..., firmware: _Optional[str] = ..., state: _Optional[str] = ..., position: _Optional[float] = ..., homed: _Optional[bool] = ..., open_position: _Optional[float] = ..., close_switch: _Optional[bool] = ..., open_switch: _Optional[bool] = ..., energized: _Optional[bool] = ..., rpm: _Optional[float] = ..., last_end: _Optional[str] = ..., moves_ended: _Optional[int] = ..., error: _Optional[str] = ..., max_rpm: _Optional[float] = ..., max_steps: _Optional[float] = ..., open_fraction: _Optional[float] = ..., motion_enabled: _Optional[bool] = ..., soft_close: _Optional[float] = ..., travel: _Optional[float] = ..., drift: _Optional[float] = ..., drift_alarm: _Optional[bool] = ..., last_alarm: _Optional[str] = ..., last_travel: _Optional[str] = ..., travels_ended: _Optional[int] = ..., approach: _Optional[str] = ..., close_pos: _Optional[float] = ..., close_alarm: _Optional[bool] = ...) -> None: ...
 
 class Rheed(_message.Message):
     __slots__ = ("present", "read_only", "link_ok", "interlock", "filament_open", "filament_on", "filament_set_ma", "filament_target_ma", "filament_readback_ma", "filament_last_ma", "hv_on", "hv_set_kv", "hv_target_kv", "hv_readback_kv", "hv_last_kv", "emission_ua", "focus_on", "focus_set_ma", "focus_readback_ma", "x_on", "x_set_ma", "x_readback_ma", "y_on", "y_set_ma", "y_readback_ma", "hv_ramping_down", "filament_ramping_down", "all_ramping_down", "hv_ramp_v_per_s", "filament_ramp_ma_per_s", "last_alert", "hv_max_kv", "filament_min_ma", "filament_max_ma", "focus_min_ma", "focus_max_ma", "x_min_ma", "x_max_ma", "y_min_ma", "y_max_ma")
@@ -479,7 +499,7 @@ class Heater(_message.Message):
     def __init__(self, temperature: _Optional[float] = ..., emissivity: _Optional[float] = ..., current_set: _Optional[float] = ..., current_monitor: _Optional[float] = ..., power_on: _Optional[bool] = ..., ready: _Optional[bool] = ..., started: _Optional[bool] = ..., temperature_setpoint: _Optional[float] = ..., pid_on: _Optional[bool] = ..., key_on: _Optional[bool] = ..., start_on: _Optional[bool] = ..., threshold_on: _Optional[bool] = ..., current_min: _Optional[float] = ..., current_max: _Optional[float] = ..., temperature_goal: _Optional[float] = ..., ramp_c_per_min: _Optional[float] = ..., auto_tune: _Optional[bool] = ..., kp: _Optional[float] = ..., ki: _Optional[float] = ..., kd: _Optional[float] = ..., writes_failing: _Optional[bool] = ..., tune_cycles_done: _Optional[int] = ..., tune_cycles: _Optional[int] = ..., warming_up: _Optional[bool] = ...) -> None: ...
 
 class Motion(_message.Message):
-    __slots__ = ("target_angle", "target", "sample_angle", "mask_position", "rheed_gun_x", "axes", "target_spinning", "target_twisting", "motor_free", "auto_spin", "auto_twist", "motors_stopped", "homing_needed")
+    __slots__ = ("target_angle", "target", "sample_angle", "mask_position", "rheed_gun_x", "axes", "target_spinning", "target_twisting", "motor_free", "auto_spin", "auto_twist", "motors_stopped", "homing_needed", "sample_too_low")
     class AxesEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -500,6 +520,7 @@ class Motion(_message.Message):
     AUTO_TWIST_FIELD_NUMBER: _ClassVar[int]
     MOTORS_STOPPED_FIELD_NUMBER: _ClassVar[int]
     HOMING_NEEDED_FIELD_NUMBER: _ClassVar[int]
+    SAMPLE_TOO_LOW_FIELD_NUMBER: _ClassVar[int]
     target_angle: float
     target: str
     sample_angle: float
@@ -513,7 +534,8 @@ class Motion(_message.Message):
     auto_twist: bool
     motors_stopped: bool
     homing_needed: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, target_angle: _Optional[float] = ..., target: _Optional[str] = ..., sample_angle: _Optional[float] = ..., mask_position: _Optional[float] = ..., rheed_gun_x: _Optional[float] = ..., axes: _Optional[_Mapping[str, AxisStatus]] = ..., target_spinning: _Optional[bool] = ..., target_twisting: _Optional[bool] = ..., motor_free: _Optional[bool] = ..., auto_spin: _Optional[bool] = ..., auto_twist: _Optional[bool] = ..., motors_stopped: _Optional[bool] = ..., homing_needed: _Optional[_Iterable[str]] = ...) -> None: ...
+    sample_too_low: bool
+    def __init__(self, target_angle: _Optional[float] = ..., target: _Optional[str] = ..., sample_angle: _Optional[float] = ..., mask_position: _Optional[float] = ..., rheed_gun_x: _Optional[float] = ..., axes: _Optional[_Mapping[str, AxisStatus]] = ..., target_spinning: _Optional[bool] = ..., target_twisting: _Optional[bool] = ..., motor_free: _Optional[bool] = ..., auto_spin: _Optional[bool] = ..., auto_twist: _Optional[bool] = ..., motors_stopped: _Optional[bool] = ..., homing_needed: _Optional[_Iterable[str]] = ..., sample_too_low: _Optional[bool] = ...) -> None: ...
 
 class Pump(_message.Message):
     __slots__ = ("running", "at_speed", "state")
@@ -598,7 +620,7 @@ class LaserCode(_message.Message):
     def __init__(self, code: _Optional[int] = ..., kind: _Optional[str] = ..., meaning: _Optional[str] = ...) -> None: ...
 
 class Gas(_message.Message):
-    __slots__ = ("mfc1_setpoint", "mfc1_flow", "pumping", "pressure_control", "pressure_setpoint", "pressure_gauge", "pressure_mode", "flow_min", "flow_max", "pressure_kp", "pressure_ki", "pressure_kd", "pressure_table", "pressure_switch_step")
+    __slots__ = ("mfc1_setpoint", "mfc1_flow", "pumping", "pressure_control", "pressure_setpoint", "pressure_gauge", "pressure_mode", "flow_min", "flow_max", "pressure_kp", "pressure_ki", "pressure_kd", "pressure_table", "pressure_switch_step", "bypass_band", "bypass_band_state")
     MFC1_SETPOINT_FIELD_NUMBER: _ClassVar[int]
     MFC1_FLOW_FIELD_NUMBER: _ClassVar[int]
     PUMPING_FIELD_NUMBER: _ClassVar[int]
@@ -613,6 +635,8 @@ class Gas(_message.Message):
     PRESSURE_KD_FIELD_NUMBER: _ClassVar[int]
     PRESSURE_TABLE_FIELD_NUMBER: _ClassVar[int]
     PRESSURE_SWITCH_STEP_FIELD_NUMBER: _ClassVar[int]
+    BYPASS_BAND_FIELD_NUMBER: _ClassVar[int]
+    BYPASS_BAND_STATE_FIELD_NUMBER: _ClassVar[int]
     mfc1_setpoint: float
     mfc1_flow: float
     pumping: str
@@ -627,7 +651,9 @@ class Gas(_message.Message):
     pressure_kd: float
     pressure_table: _containers.RepeatedCompositeFieldContainer[FlowPoint]
     pressure_switch_step: str
-    def __init__(self, mfc1_setpoint: _Optional[float] = ..., mfc1_flow: _Optional[float] = ..., pumping: _Optional[str] = ..., pressure_control: _Optional[bool] = ..., pressure_setpoint: _Optional[float] = ..., pressure_gauge: _Optional[str] = ..., pressure_mode: _Optional[str] = ..., flow_min: _Optional[float] = ..., flow_max: _Optional[float] = ..., pressure_kp: _Optional[float] = ..., pressure_ki: _Optional[float] = ..., pressure_kd: _Optional[float] = ..., pressure_table: _Optional[_Iterable[_Union[FlowPoint, _Mapping]]] = ..., pressure_switch_step: _Optional[str] = ...) -> None: ...
+    bypass_band: str
+    bypass_band_state: str
+    def __init__(self, mfc1_setpoint: _Optional[float] = ..., mfc1_flow: _Optional[float] = ..., pumping: _Optional[str] = ..., pressure_control: _Optional[bool] = ..., pressure_setpoint: _Optional[float] = ..., pressure_gauge: _Optional[str] = ..., pressure_mode: _Optional[str] = ..., flow_min: _Optional[float] = ..., flow_max: _Optional[float] = ..., pressure_kp: _Optional[float] = ..., pressure_ki: _Optional[float] = ..., pressure_kd: _Optional[float] = ..., pressure_table: _Optional[_Iterable[_Union[FlowPoint, _Mapping]]] = ..., pressure_switch_step: _Optional[str] = ..., bypass_band: _Optional[str] = ..., bypass_band_state: _Optional[str] = ...) -> None: ...
 
 class FlowPoint(_message.Message):
     __slots__ = ("sccm", "torr")

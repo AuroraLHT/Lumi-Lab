@@ -150,6 +150,28 @@ feature_bbox = [100, 100, 620, 300]
 feature_oscillation_frequency = 0.03
 feature_oscillation_amplitude = 200
 max_intensity = 4095
+# With `nodes/rheed.py --follow-gun` (a twin): the image's brightness is the gun's
+# emission over gun_reference_ua. The lab's gun saturates at about 8.67 uA; with
+# the emission at or below it the brightest pixels stay under max_intensity, so the
+# specular can still show a dip (above it, they clip and hold still).
+gun_reference_ua = 8.7
+# With `nodes/rheed.py --follow-growth` (a twin): RHEED oscillations from the
+# deposition instead of the clock-driven ones above. Each pulse fired with the
+# sample shutter open grows 1/pulses_per_monolayer of a monolayer; the image's spots
+# and streaks (a soft mask of the frame's bright features) dip by oscillation_depth
+# once per monolayer, damped over oscillation_decay_ml monolayers. When the laser
+# stops, oscillation_recovery of the dip relaxes away over ~oscillation_recovery_s.
+pulses_per_monolayer = 40
+oscillation_depth = 0.4
+oscillation_decay_ml = 10
+oscillation_recovery = 0.6
+oscillation_recovery_s = 20
+# Camera noise on every simulated frame: read noise (rms counts), shot noise
+# (variance = noise_shot x signal) and a beam flicker (relative rms of the frame).
+# 0 everywhere = bit-identical frames.
+noise_read = 3
+noise_shot = 1
+noise_flicker = 0.005
 
 [rheed.video_compressor]
 fps = 60
@@ -406,14 +428,22 @@ exposure_time = 3000 # in units of μs
 gain = 200 # ranges from 0 to 240
 gamma = 1.0 # ranges from 0 to 3.99
 
-is_base_oscillation = true
+# No slow brightness waves: they drifted the marker's reading through a mask scan
+# and moved auto_align_center_mask's centre by ~0.3 mm run to run (twin, 2026-11-30).
+is_base_oscillation = false
 base_oscillation_frequency = 0.1
 base_oscillation_amplitude = 5
-is_feature_oscillation = true
+is_feature_oscillation = false
 feature_bbox = [100, 100, 340, 240]
 feature_oscillation_frequency = 0.03
 feature_oscillation_amplitude = 20
 max_intensity = 255
+# Camera noise on every frame instead, so a live (not frozen) feed shows: read noise
+# (rms counts), shot noise (variance = noise_shot x signal) and a flicker (relative
+# rms of the frame). 0 everywhere = bit-identical frames.
+noise_read = 3
+noise_shot = 1
+noise_flicker = 0.005
 
 # `--src sim`'s camera overlay: the sample rotating with `Substrate`, and a dark mask
 # with a narrow slit sliding over it with `Mask1`. Tuned against the bundled YSZ.bmp
@@ -468,6 +498,9 @@ name = "JPEG Encoder"
 # node restart; that file is machine-local (git-ignored).
 [pascal.fiducials]
 store_path = "cfg/chamber_fiducials.json"
+# The simulated camera's markers (a twin's or the sim's): kept apart, so a production
+# start on the webcam never reads a marker drawn on the simulated image.
+sim_store_path = "cfg/chamber_fiducials.sim.json"
 # Samples of intensity trace kept per marker, for `marker_history`. 5000 is a little
 # over three minutes at 25 fps. The `stats` stream carries every sample regardless.
 history = 5000
@@ -568,6 +601,65 @@ request_key = "storage"
 ctrl_key = "storage_ctrl"
 state_key = "storage_state"
 name = "Storage"
+
+# Recording storage tiering and the disk-space guard (lumi.storage.tiering). New
+# recordings are written to a fast "hot" folder (database_path above); old ones go to a
+# big "cold" archive folder: copied, checked by sha256, then deleted from the hot one.
+# Recordings are found by name in either (hot first), so nothing that stored a name
+# (growth.db) changes when a file moves, and a file moved by hand into a configured
+# folder is found too. `lumi-archive-move` moves by hand with the same code (--dry-run
+# to see what it would do).
+#
+# Every key below has this default in the code, so a settings.toml without this
+# section behaves as before: nothing moves, only database_path is searched.
+[storage.tiering]
+# The node moves recordings on its own: a routine pass once a day (older than
+# age_days, whatever the free space; waits while a recording runs) and a low-space
+# pass (hot disk under low_free: oldest first, never a file modified today, until
+# low_free + margin; runs during a recording too). Off, the pairs and archive_roots
+# are still searched and are what lumi-archive-move uses.
+enabled = false
+# hot -> cold folder pairs. Only *.hdf5 files directly in a hot folder are ever moved
+# (never a subfolder, so a snapshots/ folder beside the recordings stays put), each
+# with its <name>.hdf5.sha256. The cold folder is created on first use. The lab PC:
+#   pairs = [
+#     { hot = "/mnt/FastTerp/Data/UMD/Lumi-RHEED", cold = "/mnt/terp/DataArchive/Lumi-RHEED" },
+#     { hot = "/mnt/FastTerp/Data/UMD/RHEEDRecords", cold = "/mnt/terp/DataArchive/RHEEDRecords" },
+#   ]
+pairs = []
+# More folders searched for recordings, read-only (never written or moved from).
+archive_roots = []
+# Routine pass: recordings last modified more than this many days ago.
+age_days = 90
+# Local hour from which the day's routine pass runs (3 = 03:00).
+routine_hour = 3
+# Fractions of the hot disk free. Under low_free: the low-space pass (and a warning
+# in the log and the recording); it stops at low_free + margin.
+low_free = 0.10
+margin = 0.02
+# Under start_floor ("critical"): a recording whose estimated size would leave less
+# than this free is refused before its file is created.
+start_floor = 0.05
+# Under frames_off a recording stops keeping camera frames (events, chamber log,
+# integration traces and detections go on); over frames_on they are kept again.
+frames_off = 0.02
+frames_on = 0.03
+# How often the node measures free space, s (every 10 s while the disk is low).
+check_every_s = 60
+# The deposition protections above (refusal, frames off, warnings), independent of
+# `enabled`. They only act near a full disk.
+guard = true
+# The size estimate at start, for a request without expected_duration_s, s. The
+# estimate is frame rows x cols x 2 bytes x the rate frames are kept (the camera's
+# fps, at most 5/s) x frame_bytes_ratio, the detection patterns likewise, plus
+# other_bytes_per_hour for the rest. frame_bytes_ratio 1.0 = as if uncompressed, an
+# upper bound (zstd roughly halves a RHEED frame).
+default_expected_duration_s = 7200
+frame_bytes_ratio = 1.0
+other_bytes_per_hour = 200e6
+# A file modified this recently is never moved, s: the guard for writers that do not
+# take the recording lock (the v1 recorder, a copy in progress).
+min_age_s = 600
 
 [simulation]
 exchange = "SIMULATION"
@@ -684,6 +776,50 @@ motor_ready_timeout = 60.0
 # turn_off_heating_laser refuses while the substrate reads hotter than this (degC):
 # cutting the laser hot cools the sample all at once. 160 is the pyrometer's floor.
 heating_laser_off_max_temperature = 165.0
+
+# The RHEED gun's operating values, for rheed_on (pld-service only). The lab's own, not
+# the gun's remembered set points: those are whatever the last person or test left.
+# The filament starts at filament_start_ma and goes up in filament_step_ma steps while
+# the emission current still rises, to filament_max_ma at most, until it saturates.
+# filament_judge says who decides that, and how:
+#   "agent"  (the default) rheed_on stops after filament and HV with the search open, and
+#            the agent steps the filament up and stops it, judging the emission current
+#            and the RHEED image together. Both level off exponentially (each step adds
+#            a fixed share of what the step before added); Lumi fits that to the steps
+#            so far and says how near each is to its plateau. Saturated when both are
+#            within plateau_fraction of it (0.1 = 90%: the last 10% of brightness is not
+#            worth the filament). Before a plateau can be fitted (3 steps, levelling off),
+#            or when a step adds nothing, a step under emission_flat_fraction /
+#            intensity_flat_fraction (or twice the image's frame-to-frame noise) is flat.
+#            The image is the signal of its brightest bright_fraction of pixels (0.1 =
+#            10%) above the median, over intensity_frames frames, for any pattern; a clipped image is not
+#            judged and the emission decides. No confirmation is asked.
+#   "person" the same steps behind a rheed_emission confirmation: a person says up or stop.
+#   "rule"   the emission alone, by the lab's digit rule: a step that leaves its first
+#            emission_digits digits unchanged is saturated, and is taken back.
+# Focus and deflection depend on the alignment: rheed_on takes per-call overrides.
+# rheed_standby (between long gaps; the user, 2026-12-05): HV and optics stay on, the
+# filament steps down from standby_max_ma until the emission is at most
+# standby_emission_ua, standby_min_ma at the lowest; rheed_resume takes it back.
+[experiment.rheed]
+hv_kv = 25.0
+filament_start_ma = 1800.0
+filament_max_ma = 2100.0
+filament_step_ma = 50.0
+emission_digits = 2
+filament_judge = "agent"
+plateau_fraction = 0.1
+emission_flat_fraction = 0.01
+intensity_flat_fraction = 0.03
+intensity_frames = 5
+bright_fraction = 0.1
+emission_settle_s = 3.0
+focus_ma = 476.0
+deflection_x_ma = -61.0
+deflection_y_ma = 223.0
+standby_min_ma = 1000.0
+standby_max_ma = 1500.0
+standby_emission_ua = 2.0
 
 # PASCAL target-carousel slot -> chamber-log field name. Chamber-specific; was a
 # hardcoded dict (_target_id_mapper) inside BaseExperimentManager.__init__.

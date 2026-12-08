@@ -122,6 +122,8 @@ pld = [
 
 [project.scripts]
 lumi-codegen = "lumi.codegen.__main__:main"
+# Move old recordings from the fast disk to the archive (lumi.storage.tiering).
+lumi-archive-move = "lumi.storage.tiering:main"
 
 [dependency-groups]
 dev = [

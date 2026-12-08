@@ -51,6 +51,7 @@ from .payloads.pld import (
     PldActivityList,
     PldActivityQuery,
     PldEventList,
+    PldSettings,
     PldEventQuery,
     PldFireRequest,
     PldFlowLimitsRequest,
@@ -160,6 +161,10 @@ PLD = Capability(
                "laser trigger train, gas and pressure control, interlocks, the excimer. "
                "`read_only` true means the service was started on hardware without "
                "--allow-operations: every operation will be refused."),
+        Op("get_settings", Empty, PldSettings,
+           doc="pld-service's settings as in effect (its .ini): section, key, value, unit, "
+               "help, live. `target_names` A-F is the material in each carousel slot, the "
+               "one source for what is loaded."),
         Op("recent_events", PldEventQuery, PldEventList,
            doc="The service's latest discrete events (valve_changed, move_done, "
                "interlock, laser_done, error, control), oldest first."),
@@ -190,8 +195,17 @@ PLD = Capability(
                 timeout_s=_MOVE_S),
         _pld_op("set_mask_position", PldPositionRequest, "Mask1 to an absolute position, mm.",
                 timeout_s=_MOVE_S),
-        _pld_op("set_sample_position", PldPositionRequest, "Sample rotation to an absolute angle, 0..360 degrees.",
+        _pld_op("set_sample_position", PldPositionRequest,
+                "Sample rotation to an absolute angle, 0..360 degrees, measured from the user's zero "
+                "(see zero_sample).",
                 timeout_s=_MOVE_S),
+        _pld_op("zero_sample", Empty,
+                "Call the substrate's present angle 0 degrees; nothing moves. The sample has no "
+                "homing, so after aligning it (chamber camera, RHEED) this makes 0 and 180 the same "
+                "places on the sample for every later run, and a sequence's absolute sample angles "
+                "reusable. Sets pld-service's [motion] sample_zero (saved in its config file; every "
+                "sample angle shown and moved to is measured from it), as pld-gui's 'Set 0 here'. "
+                "Refused while the sample moves. Needs pld-service at REA 0a3b850 or later."),
         _pld_op("set_rheed_gun_x", PldPositionRequest, "RHEED gun X to an absolute position, mm.",
                 timeout_s=_MOVE_S),
         _pld_op("home_axis", PldAxisRequest, "Home TG, Mask1 or RHEED gun X.", timeout_s=_MOVE_S),
@@ -209,23 +223,35 @@ PLD = Capability(
                 "moving have lost their home reference (state.motion.homing_needed): home_axis "
                 "them before relying on their position. Not stopped: ok, nothing sent."),
         _pld_op("bypass_home", PldBypassMoveRequest,
-                "Bypass-valve stepper: run to the close switch; position 0 there. Works unhomed. "
-                "Bypass ops refuse with ok=false (not homed, out of range, no board, Motor Stop "
-                "latched, or moves disabled: state.bypass.motion_enabled false, the default while the "
-                "mechanism is redesigned); state.bypass shows the board. Not yet run on hardware.",
+                "Bypass-valve stepper (positions in full steps at the valve, 10000 per turn, + toward "
+                "open): find home and call it position 0. Firmware 2.13 and 2.14 home at the OPEN end, so "
+                "positions below it are negative and closed is about -state.bypass.travel; firmware 2.7 "
+                "to 2.11 homes at the close end (250 steps above the switch; 100 on 2.9+) with positive "
+                "positions. Works unhomed. Bypass ops refuse with ok=false (not homed, out of range, no "
+                "board, firmware not 2.7 to 2.11, 2.13, 2.14 or 2.14-ca, Motor Stop latched, moves disabled: "
+                "state.bypass.motion_enabled false, or pressure control turning the valve by band: "
+                "state.gas.bypass_band_state not empty); state.bypass shows the board. bypass_stop "
+                "always works.",
                 timeout_s=_MOVE_S),
         _pld_op("bypass_open_fully", PldBypassMoveRequest,
-                "Bypass valve: run to the open switch (sets state.bypass.open_position). Works unhomed.",
+                "Bypass valve: run to the open switch, back off it and park at the open end "
+                "(state.bypass.open_position, if homed). Works unhomed.",
                 timeout_s=_MOVE_S),
         _pld_op("bypass_move_to", PldBypassStepsRequest,
-                "Bypass valve: go to an absolute position in full steps (0 = the close switch). "
-                "Refused unless state.bypass.homed (lost on every board restart): bypass_home first.",
+                "Bypass valve: go to an absolute position in full steps at the valve (0 = home; on 2.13 "
+                "-travel..0). Refused unless state.bypass.homed (lost on every board restart): bypass_home "
+                "first. With pld-service's backlash workaround (on by default) a target against the "
+                "approach direction goes via a homing at one end first (2.13: the open end, then down; "
+                "before: the close end, then up), so moves_ended goes up by 2 and a waited move replies "
+                "after the second end.",
                 timeout_s=_MOVE_S),
         _pld_op("bypass_move_by", PldBypassStepsRequest,
-                "Bypass valve: move by full steps, + toward open. Works unhomed.", timeout_s=_MOVE_S),
+                "Bypass valve: move by full steps at the valve (10000 per turn), + toward open. "
+                "Works unhomed; a homed move down may go via a homing first, as bypass_move_to does.",
+                timeout_s=_MOVE_S),
         _pld_op("bypass_set_speed", PldBypassSpeedRequest,
-                "Bypass valve speed in rpm, up to state.bypass.max_rpm. The board forgets it on a "
-                "restart (boots at 10 rpm); this node sets it again before its next bypass move."),
+                "Bypass valve speed in valve rpm, up to state.bypass.max_rpm (4). The board forgets "
+                "it on a restart (boots at 4 rpm); this node sets it again before its next bypass move."),
         _pld_op("bypass_release", Empty,
                 "Bypass valve: stop at once and power the coils off (the board also does so 1 s "
                 "after every move: there is no holding torque)."),
@@ -260,8 +286,11 @@ PLD = Capability(
         _pld_op("set_mfc_flow", PldFlowRequest, "MFC setpoint, sccm (MFC1 only in this chamber)."),
         _pld_op("set_pressure", PldPressureRequest,
                 "Pressure-control setpoint, Torr. The setpoint picks the regime: low "
-                "(<= 2e-4, IG1, flow table) or high (3e-3..1, CDG, PID); between them is "
-                "refused. Switching regimes moves valves and the ion gauge first.",
+                "(<= 2e-4, IG1, flow table) or high (3e-3..1e-1, CDG, PID); between them and above "
+                "1e-1 is refused. Switching regimes moves valves and the ion gauge first. In the high "
+                "regime pld-service turns the bypass valve by band (open to 1e-2, middle to 3e-2, close "
+                "to 1e-1), holding the PID on the lower setpoint while it turns: the pressure is "
+                "reached once state.gas.bypass_band_state starts with 'steady'.",
                 timeout_s=_LONG_S),
         _pld_op("set_pressure_control", PldSwitchRequest, "Pressure control on or off."),
         _pld_op("set_pressure_flow_limits", PldFlowLimitsRequest, "Flow limits for pressure control, sccm."),

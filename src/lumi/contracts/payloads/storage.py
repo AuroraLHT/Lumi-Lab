@@ -8,6 +8,8 @@ server destructured -- which had to defensively backfill missing keys. One model
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from .chamber import LogSeries
@@ -15,6 +17,10 @@ from .common import ServerStateBase
 
 
 class StorageRequest(BaseModel):
+    #: The recording's name: the file is `<project_name>.hdf5`. The experiment driver
+    #: passes "<sample>_<project>_<uuid>" and the project itself in `context`; the
+    #: file's /meta/request keeps this as `recording_name` and the project as
+    #: `project_name`.
     project_name: str
     save_frame: bool = False
     save_ai: bool = False
@@ -28,10 +34,26 @@ class StorageRequest(BaseModel):
     #: Free text kept with the recording ("second try, new target"), and who ran it.
     note: str | None = Field(default=None, max_length=4000)
     operator: str | None = Field(default=None, max_length=200)
+    #: How long the caller expects to record, s. Only sizes the free-space check at
+    #: start (a recording is refused if it would leave the disk under
+    #: storage.tiering.start_floor); nothing stops at this time. None = the configured
+    #: default (storage.tiering.default_expected_duration_s, 2 h).
+    expected_duration_s: float | None = Field(default=None, gt=0, le=7 * 86400)
+    #: Time-lapse: keep one camera frame (and detection pattern) every this many
+    #: seconds; 0 = every frame up to the 5 fps cap. Changed during the recording by
+    #: set_frame_interval.
+    frame_interval_s: float = Field(default=0.0, ge=0, le=3600)
     #: What the caller knows that storage cannot ask anyone for: the experiment
     #: driver puts the project, substrate, sample, pixel and task here. Stored as JSON
     #: in /meta/experiment.
     context: dict = {}
+
+
+class FrameInterval(BaseModel):
+    interval_s: float = Field(
+        ge=0, le=3600, description="Keep one camera frame (and detection pattern) every this many "
+                                   "seconds (time-lapse, e.g. 600 for one every 10 min); 0 = every "
+                                   "frame up to the 5 fps cap")
 
 
 class RecordingEventIn(BaseModel):
@@ -52,6 +74,43 @@ class StorageStatus(BaseModel):
     path: str | None = None
 
 
+class DiskSpace(BaseModel):
+    """Free space on the disk new recordings are written to.
+
+    Measured every storage.tiering.check_every_s (60 s), not per heartbeat, and
+    rounded -- bytes to the GB, the fraction to 0.1 % -- so the state changes a few
+    times an hour while recording instead of every heartbeat (see StorageReadout).
+    """
+
+    folder: str | None = None
+    free_bytes: int | None = None
+    total_bytes: int | None = None
+    free_fraction: float | None = None
+    #: ok; low = under storage.tiering.low_free (10 %): old recordings are moved off
+    #: if tiering is enabled; critical = under start_floor (5 %): no new recording
+    #: starts; frames_off = under frames_off (2 %): a recording keeps everything but
+    #: its camera frames. unknown = not measured yet.
+    level: Literal["ok", "low", "critical", "frames_off", "unknown"] = "unknown"
+
+
+class TieringStatus(BaseModel):
+    """The node's mover: recordings going from the hot folder to the archive."""
+
+    #: storage.tiering.enabled: the node moves recordings on its own.
+    enabled: bool = False
+    state: Literal["idle", "moving"] = "idle"
+    #: routine (older than age_days, once a day) or low_space, while moving.
+    pass_kind: str | None = None
+    #: The file being copied now.
+    moving: str | None = None
+    #: "<name>: moved <from> -> <to> (<GB>, <s>)", and when.
+    last_move: str | None = None
+    last_move_time: float | None = None
+    last_error: str | None = None
+    #: The local date of the last completed routine pass, ISO.
+    last_routine: str | None = None
+
+
 class StorageReadout(BaseModel):
     is_storing: bool = False
     #: The format new recordings are written in (lumi.storage.v2).
@@ -61,6 +120,19 @@ class StorageReadout(BaseModel):
     # Storage is a consumer of the other nodes, so it can be up but unable to
     # record because a source is down. Surface that rather than failing opaquely.
     deps_available: dict[str, bool] = {}
+    disk: DiskSpace = DiskSpace()
+    tiering: TieringStatus = TieringStatus()
+    #: The recording in progress is not keeping camera frames: the disk is under
+    #: storage.tiering.frames_off (or filled up). Back on above frames_on.
+    frames_paused: bool = False
+    #: A write in the recording in progress failed for lack of space; that data is
+    #: lost, the recording goes on.
+    disk_full: bool = False
+    #: The recording in progress is paused (pause_recording): no frames, detections
+    #: or integrations kept; events and the chamber log still are.
+    paused: bool = False
+    #: The recording in progress keeps a frame every this many seconds (0 = all).
+    frame_interval_s: float = 0.0
     # There is deliberately no frame counter here. `n_frames` used to be declared and
     # never assigned, so every heartbeat advertised a number that was always null and
     # every client had to write code for a value that never arrived.
@@ -126,6 +198,10 @@ class RecordingSummary(BaseModel):
     complete: bool | None = None
     note: str | None = None
     operator: str | None = None
+    #: Where the file is: "hot" (the folder recordings are written to) or "archive" (a
+    #: folder old ones were moved to), and that folder.
+    location: str | None = None
+    folder: str | None = None
 
 
 class RecordingList(BaseModel):
@@ -346,7 +422,10 @@ class RecordingDetection(BaseModel):
 
 
 class ArchiveReadout(BaseModel):
+    #: Where new recordings are written, searched first.
     root_folder: str | None = None
+    #: Every folder searched, root_folder first, then the archive folders.
+    folders: list[str] = []
     n_recordings: int | None = None
 
 

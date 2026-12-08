@@ -334,6 +334,11 @@ class ChamberStub:
                 request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
                 response_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
                 _registered_method=True)
+        self.BypassJog = channel.unary_unary(
+                '/pld.v1.Chamber/BypassJog',
+                request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
+                response_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+                _registered_method=True)
         self.BypassSetSpeed = channel.unary_unary(
                 '/pld.v1.Chamber/BypassSetSpeed',
                 request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
@@ -347,6 +352,31 @@ class ChamberStub:
         self.BypassStop = channel.unary_unary(
                 '/pld.v1.Chamber/BypassStop',
                 request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.Empty.SerializeToString,
+                response_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+                _registered_method=True)
+        self.BypassMeasureClose = channel.unary_unary(
+                '/pld.v1.Chamber/BypassMeasureClose',
+                request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
+                response_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+                _registered_method=True)
+        self.BypassSoftCloseHere = channel.unary_unary(
+                '/pld.v1.Chamber/BypassSoftCloseHere',
+                request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.Empty.SerializeToString,
+                response_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+                _registered_method=True)
+        self.BypassSetSoftClose = channel.unary_unary(
+                '/pld.v1.Chamber/BypassSetSoftClose',
+                request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
+                response_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+                _registered_method=True)
+        self.BypassCalibrateTravel = channel.unary_unary(
+                '/pld.v1.Chamber/BypassCalibrateTravel',
+                request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
+                response_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+                _registered_method=True)
+        self.BypassSetTravel = channel.unary_unary(
+                '/pld.v1.Chamber/BypassSetTravel',
+                request_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
                 response_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
                 _registered_method=True)
         self.GetSettings = channel.unary_unary(
@@ -635,9 +665,14 @@ class ChamberServicer:
         """PC-side pressure control with MFC1: setpoint, gauge, on/off. The setpoint picks the regime:
         low (<= 2e-4 Torr: MV10 and MV11 open, IG1, flow from the recorded table, small trims) or
         high (3e-3..1 Torr: MV10 closed, MV11 open, IG1 off, CDG10/CDG11, PID). Between them: refused.
-        When the valves or IG1 are not in the regime's state, control on (or a new setpoint in the other
-        regime while on) first switches them, one step per poll cycle: to high, flow 0, IG1 off, 10 s, MV10 closed;
-        to low, flow 0, wait for CDG10 < 3e-3, MV10 open, 10 s, IG1 on. Control starts at the end.
+        Control first, then the setpoint (2026-11-25): SetPressureControl(on) arms control and moves
+        nothing; SetPressure is refused while control is off. In the armed state (or heading for the
+        other regime) SetPressure starts control, after switching the valves and IG1 when they are not
+        in the regime's state, one step per poll cycle: MV11 opened if closed; to high, flow 0, IG1 off,
+        10 s, MV10 closed; to low, flow 0, wait for CDG10 < 3e-3, MV10 open, 10 s, IG1 on. Control
+        starts at the end. In the same regime it retargets at once. SetPressureControl(off), and every
+        interlock stop, ends control and clears the setpoint: an accepted setpoint always means
+        switching to it or regulating to it.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -657,7 +692,7 @@ class ChamberServicer:
         raise NotImplementedError('Method not implemented!')
 
     def TunePressure(self, request, context):
-        """Relay auto-tune of the high-regime PID (on: start, switching control on if needed; off: cancel).
+        """Relay auto-tune of the high-regime PID (on: start, while regulating in the high regime; off: cancel).
         The tuned gains apply until the service restarts; copy them into [pressure] kp/ki/kd to keep them.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -823,29 +858,43 @@ class ChamberServicer:
         raise NotImplementedError('Method not implemented!')
 
     def BypassHome(self, request, context):
-        """---- bypass-valve stepper (Arduino board, firmware 2.1; docs/bypass-valve.md; 2026-11-17) ---
-        Its own link and thread, like the laser. Positions are full steps, + toward open, 0 = the close
-        switch once homed. Every operation but BypassStop needs control. `wait`: reply when the move ends
-        (EVT DONE / STOPPED / FAULT), else as soon as the board accepts it. Not yet run on hardware.
+        """---- bypass-valve stepper (Arduino board, firmware 2.7; docs/bypass-valve.md) ---------------
+        Turns the VAT angle valve in MV11's line (1:50 gearbox). Its own link and thread, like the laser.
+        Positions, steps and speeds are at the valve: full steps, 10000 per valve turn, + toward open;
+        0 = the parking spot past the close switch once homed (250 steps = 9 deg on 2.7/2.8, 100 steps =
+        3.6 deg on 2.9); at most 4 valve rpm.
+        Moves are refused unless the board reports firmware 2.7 to 2.11 or 2.13 (2.12 superseded; major.minor compared as numbers;
+        2.1 counted motor steps). Every
+        operation but BypassStop needs control. `wait`: reply when the move ends (EVT DONE / STOPPED /
+        FAULT), else as soon as the board accepts it. 2.7 tested on the board by the user (2026-11-30);
+        the service not yet run on it.
         Refusals (not homed, out of range, rpm above max_rpm, no board, read-only, busy) are ok=false
         replies; FAILED_PRECONDITION / PERMISSION_DENIED only for control (and a running sequence).
         Every move end is a WatchEvents event, kind "bypass" ("error" for EVT FAULT), device "bypass".
-        Homing: only MoveTo needs it; Home, OpenFully and MoveBy work unhomed. A waited MoveTo is ok
-        when it ends with EVT DONE, or STOPPED by the switch at its target (0 / the open switch).
+        Homing: only MoveTo needs it; Home, OpenFully and MoveBy work unhomed. A move that presses a
+        switch backs off it (release + 250 steps; 2.9: edge found slowly, + 100 steps) before its end line. A waited MoveTo is ok when it ends
+        with EVT DONE, or STOPPED by the switch at its target (0 / the open end).
         Motor Stop (from StopMotors, PLD Controller or the PLC) also stops it (MX); from the moment
         StopMotors is called (not only once the latch shows), Home, OpenFully, MoveTo and MoveBy are refused
         (ok=false, "ResetMotors first") while motors_stopped. A stop keeps the position (the board
         settles to a full step and keeps counting), so it does not appear in homing_needed.
         Reserved: once pressure control drives the bypass, manual Bypass* moves will be refused
         (ok=false, saying so) while it runs; BypassStop always works.
-        MC: run to the close switch, pos = 0
+        FIRMWARE 2.13 CHANGES THE FRAME: home is the OPEN end (MO, pos 0), positions below it are NEGATIVE
+        (+ still toward open), closed is about -travel; MoveTo takes -travel..0. On 2.7-2.11 home is the close
+        end (MC, pos 0) and MoveTo takes 0..the open end.
+        Backlash workaround ([bypass] backlash_workaround, default 1): a MoveTo whose target lies against the
+        approach direction, or while the drive is not loaded that way, goes via MC / MO first and then on to
+        the target: from ABOVE (MO, then down) on 2.13, from BELOW (MC, then up) before. moves_ended then
+        counts two ends; a waited MoveTo replies after the last.
+        BypassHome: MO on 2.13, MC before. BypassMeasureClose: MC (2.13: parks at the close end, pos kept).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def BypassOpenFully(self, request, context):
-        """MO: run to the open switch (no homing needed)
+        """MO: to the open switch, back off: open_position (if homed)
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -865,8 +914,18 @@ class ChamberServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def BypassJog(self, request, context):
+        """Maintenance (user, 2026-12-01: to move around near the switches): MJ, firmware 2.8 and later. value =
+        valve degrees, + toward open, 0 < |value| <= 45. IGNORES BOTH SWITCHES (no stop, no back-off, no
+        ERR 7 check) and clears homed and open_position on the board: BypassHome afterwards. Needs control;
+        refused while moving or while the motors are stopped. A waited jog is ok on EVT DONE.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def BypassSetSpeed(self, request, context):
-        """value = rpm, up to [bypass] max_rpm. Not kept across a board reset: it boots at 10 rpm; the
+        """value = valve rpm, up to [bypass] max_rpm (4). Not kept across a board reset: it boots at 4 rpm; the
         service does not re-send it, but reads the new speed into `rpm` at once and says so in the
         restart event (kind "bypass").
         """
@@ -889,6 +948,43 @@ class ChamberServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def BypassMeasureClose(self, request, context):
+        """MC; 2.13: not a homing, sets close_pos
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def BypassSoftCloseHere(self, request, context):
+        """Firmware 2.13 (not yet flashed, 2026-12-02); refused on older firmware. Need control.
+        MK: the present position becomes the soft close stop; needs an MC first, then a jog down to the true
+        close. The travel shifts by the same amount: run BypassCalibrateTravel again.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def BypassSetSoftClose(self, request, context):
+        """MK value: value <= 0 steps; 0 = off
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def BypassCalibrateTravel(self, request, context):
+        """MT: calibrate the travel: MO then MC; `wait` replies on EVT TRAVEL (ok unless "aborted"); see travels_ended.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def BypassSetTravel(self, request, context):
+        """MT value: 0..100000 steps; 0 = off
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def GetSettings(self, request, context):
         """---- settings (the --config file's keys; GUI Maintenance > Settings) ------------------------
         Every setting with its value, unit and help. Watching needs nothing.
@@ -899,7 +995,7 @@ class ChamberServicer:
 
     def SetSettings(self, request, context):
         """Change settings (needs control). Checked together, as the config file is; on success they are
-        saved to the config file (the service's --config file, or pld-service.ini in the log folder).
+        saved to the config file (the service's --config file, or pld-service.ini in the settings folder next to its exe).
         Settings with live = false (the RHEED caps) are saved but take effect at the next start.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -1248,6 +1344,11 @@ def add_ChamberServicer_to_server(servicer, server):
                     request_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.FromString,
                     response_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.SerializeToString,
             ),
+            'BypassJog': grpc.unary_unary_rpc_method_handler(
+                    servicer.BypassJog,
+                    request_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.FromString,
+                    response_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.SerializeToString,
+            ),
             'BypassSetSpeed': grpc.unary_unary_rpc_method_handler(
                     servicer.BypassSetSpeed,
                     request_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.FromString,
@@ -1261,6 +1362,31 @@ def add_ChamberServicer_to_server(servicer, server):
             'BypassStop': grpc.unary_unary_rpc_method_handler(
                     servicer.BypassStop,
                     request_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.Empty.FromString,
+                    response_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.SerializeToString,
+            ),
+            'BypassMeasureClose': grpc.unary_unary_rpc_method_handler(
+                    servicer.BypassMeasureClose,
+                    request_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.FromString,
+                    response_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.SerializeToString,
+            ),
+            'BypassSoftCloseHere': grpc.unary_unary_rpc_method_handler(
+                    servicer.BypassSoftCloseHere,
+                    request_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.Empty.FromString,
+                    response_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.SerializeToString,
+            ),
+            'BypassSetSoftClose': grpc.unary_unary_rpc_method_handler(
+                    servicer.BypassSetSoftClose,
+                    request_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.FromString,
+                    response_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.SerializeToString,
+            ),
+            'BypassCalibrateTravel': grpc.unary_unary_rpc_method_handler(
+                    servicer.BypassCalibrateTravel,
+                    request_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.FromString,
+                    response_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.SerializeToString,
+            ),
+            'BypassSetTravel': grpc.unary_unary_rpc_method_handler(
+                    servicer.BypassSetTravel,
+                    request_deserializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.FromString,
                     response_serializer=lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.SerializeToString,
             ),
             'GetSettings': grpc.unary_unary_rpc_method_handler(
@@ -2925,6 +3051,33 @@ class Chamber:
             _registered_method=True)
 
     @staticmethod
+    def BypassJog(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/pld.v1.Chamber/BypassJog',
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
     def BypassSetSpeed(request,
             target,
             options=(),
@@ -2994,6 +3147,141 @@ class Chamber:
             target,
             '/pld.v1.Chamber/BypassStop',
             lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.Empty.SerializeToString,
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BypassMeasureClose(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/pld.v1.Chamber/BypassMeasureClose',
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BypassSoftCloseHere(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/pld.v1.Chamber/BypassSoftCloseHere',
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.Empty.SerializeToString,
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BypassSetSoftClose(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/pld.v1.Chamber/BypassSetSoftClose',
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BypassCalibrateTravel(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/pld.v1.Chamber/BypassCalibrateTravel',
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BypassSetTravel(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/pld.v1.Chamber/BypassSetTravel',
+            lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.BypassRequest.SerializeToString,
             lumi_dot_pascal_dot_pld_dot_proto_dot_pld__pb2.OperationReply.FromString,
             options,
             channel_credentials,

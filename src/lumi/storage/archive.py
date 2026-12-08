@@ -8,6 +8,12 @@ Plain synchronous code -- h5py blocks -- that the handler runs in a thread. Ever
 opens the file, reads what it needs and closes it again, so a file is never held open
 between requests and a recording can be deleted or copied off while the node runs.
 
+A recording can be in more than one folder: the one the recorder writes (hot) and the
+archive folders old recordings are moved to (lumi.storage.tiering). They are searched
+in that order and listed as one; a name is the first folder's that has it. Nothing
+else names a folder -- growth.db keeps only the recording's name -- so a file moved by
+hand into a configured folder is found like any other.
+
 The one exception is the recording being written right now. HDF5 will not open a file
 a second time in the process that is writing it, so a v2 recording in progress is read
 through the writer's own handle, under its lock. A v1 recording in progress (none are
@@ -18,6 +24,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+import time
 from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -70,9 +77,19 @@ class RecordingNotFound(KeyError):
 
 
 class RecordingArchive:
-    def __init__(self, root: str | Path, *, live_name=lambda: None, live_writer=lambda: None,
-                 default_energy_kev: float | None = None) -> None:
+    def __init__(self, root: str | Path, *, archive_roots=(), live_name=lambda: None,
+                 live_writer=lambda: None, default_energy_kev: float | None = None) -> None:
+        #: Where the recorder writes ("hot"); searched first.
         self.root = Path(root)
+        #: Every folder searched, the hot one first, then the archive folders.
+        self.roots: list[Path] = [self.root]
+        for extra in archive_roots:
+            if all(Path(extra).resolve() != r.resolve() for r in self.roots):
+                self.roots.append(Path(extra))
+        #: root -> (its mtime_ns, the stems in it): a folder is re-listed only when an
+        #: entry was added or removed, which changes its mtime. The readout counts the
+        #: recordings every heartbeat, and the archive folder is on a spinning disk.
+        self._listing: dict[Path, tuple[int, list[str]]] = {}
         #: Reported for recordings made before files carried their beam energy.
         self.default_energy_kev = float(default_energy_kev if default_energy_kev is not None
                                         else settings.get("rheed.energy_kev", 25.0) or 25.0)
@@ -88,22 +105,49 @@ class RecordingArchive:
 
     # --- files
 
-    def names(self) -> list[str]:
-        if not self.root.is_dir():
+    def _names_in(self, root: Path) -> list[str]:
+        try:
+            mtime = root.stat().st_mtime_ns
+        except OSError:
             return []
-        return sorted((p.stem for p in self.root.glob(f"*{SUFFIX}")), reverse=True)
+        with self._lock:
+            cached = self._listing.get(root)
+        # A folder changed in the last two seconds is listed afresh: a second change
+        # within the filesystem's timestamp granularity would not move its mtime.
+        if cached and cached[0] == mtime and time.time_ns() - mtime > 2_000_000_000:
+            return cached[1]
+        stems = [p.stem for p in root.glob(f"*{SUFFIX}") if p.is_file()]
+        with self._lock:
+            self._listing[root] = (mtime, stems)
+        return stems
 
-    def path(self, name: str) -> Path:
-        """The file for a recording name, refusing anything that is not a bare name in
-        the archive folder -- the name arrives from a browser."""
+    def names(self) -> list[str]:
+        """Every recording in every folder, once, newest name first."""
+        seen: set[str] = set()
+        for root in self.roots:
+            seen.update(self._names_in(root))
+        return sorted(seen, reverse=True)
+
+    def locate(self, name: str) -> tuple[Path, Path]:
+        """(the file, the folder it is in) for a recording name, refusing anything that
+        is not a bare name in one of the folders -- the name arrives from a browser."""
         if not name or "/" in name or "\\" in name or name.startswith(".") or "\x00" in name:
             raise ValueError(f"not a recording name: {name!r}")
-        path = self.root / f"{name}{SUFFIX}"
-        if path.resolve().parent != self.root.resolve():
-            raise ValueError(f"not a recording name: {name!r}")
-        if not path.is_file():
-            raise RecordingNotFound(f"no recording named {name!r} in {self.root}")
-        return path
+        for root in self.roots:
+            path = root / f"{name}{SUFFIX}"
+            if path.resolve().parent != root.resolve():
+                raise ValueError(f"not a recording name: {name!r}")
+            if path.is_file():
+                return path, root
+        where = ", ".join(str(r) for r in self.roots)
+        raise RecordingNotFound(f"no recording named {name!r} in {where}")
+
+    def path(self, name: str) -> Path:
+        return self.locate(name)[0]
+
+    def location(self, root: Path) -> str:
+        """"hot" for the folder the recorder writes, "archive" for the others."""
+        return "hot" if root == self.root else "archive"
 
     def _live(self, name: str):
         """The writer for `name` if it is the recording in progress, else None. Raises
@@ -125,7 +169,12 @@ class RecordingArchive:
                 writer.flush()
                 yield backend(writer.h5f, self.ds)
             return
-        with h5py.File(self.path(name), "r") as f:
+        try:
+            f = h5py.File(self.path(name), "r")
+        except FileNotFoundError:
+            # Moved to the archive between finding it and opening it: look again.
+            f = h5py.File(self.path(name), "r")
+        with f:
             yield backend(f, self.ds)
 
     # Kept for callers that want the raw file (tests, scripts).
@@ -138,9 +187,10 @@ class RecordingArchive:
     # --- summaries
 
     def summary(self, name: str) -> dict:
-        path = self.path(name)
+        path, root = self.locate(name)
         stat = path.stat()
-        base = {"name": name, "size_bytes": stat.st_size, "modified": stat.st_mtime}
+        base = {"name": name, "size_bytes": stat.st_size, "modified": stat.st_mtime,
+                "location": self.location(root), "folder": str(root)}
         if name == self.live_name():
             base["recording"] = True
             writer = self.live_writer()
@@ -317,6 +367,10 @@ class RecordingArchive:
                 continue
             rows.append({"time": t, "time_iso": iso(t), "kind": kind, "message": message,
                          "detail": detail})
+        # Stored as they arrive, and an event can arrive after a later one: storage's
+        # shutter event is written once pld-service's activity says when it opened,
+        # after the laser start it preceded. Listed by time; equal times keep their order.
+        rows.sort(key=lambda r: r["time"])
         return {"name": name, "total": len(rows), "events": rows[-limit:] if limit else rows}
 
     def detections(self, name: str, since, until, max_points: int) -> dict:

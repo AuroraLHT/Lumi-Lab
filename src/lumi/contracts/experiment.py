@@ -22,6 +22,20 @@ from __future__ import annotations
 
 from .payloads.common import Ack, Empty
 from .payloads.experiment import (
+    GrowthId,
+    GrowthInfo,
+    GrowthList,
+    ListGrowths,
+    RetireGrowth,
+    UpdateGrowth,
+    AddRheedBox,
+    FinishRheedOn,
+    RemoveRheedBox,
+    RheedBoxResult,
+    RheedGunResult,
+    RheedOn,
+    RheedStandby,
+    SetStorageFrameInterval,
     ConfirmLaserTest,
     LaserTest,
     LaserTestList,
@@ -41,6 +55,7 @@ from .payloads.experiment import (
     AttachMeasurementFile,
     AutoAlignMaskCenter,
     BeginSetLaserPower,
+    LaserPowerSet,
     CenterMaskPos,
     CheckLogging,
     CheckMiMode,
@@ -91,6 +106,7 @@ from .payloads.experiment import (
     PixelCheckStatus,
     PixelIndex,
     PixelMoveResult,
+    PressureControlResult,
     PressureReading,
     ProjectId,
     ProjectInfo,
@@ -121,8 +137,8 @@ from .payloads.experiment import (
     SetLaserHv,
     SetMfcControl,
     SetMfcFlow,
-    SetPressure,
     SetPressureControl,
+    SetPressureSetpoint,
     SetRheedGain,
     SetTarget,
     SnapshotId,
@@ -248,9 +264,31 @@ DRIVER = Capability(
            doc="Hide a project from listings. Its experiments are untouched and stay "
                "readable; retire=false restores it.", journal=True),
 
+        Op("list_growths", ListGrowths, GrowthList,
+           doc="The growth record, newest first: one entry per sequence run, per set of "
+               "depositions made on one sample (ended by finish_current_pixel / finish_substrate, "
+               "a deposition on another sample, a sequence, or 12 h with no fire; a recording "
+               "per layer is still one growth), or per spell of fires made "
+               "outside Lumi's ops ('manual'), each with its layers (bottom-up) and recording "
+               "names. Written by the driver as the chamber fires, failed and cancelled runs "
+               "included (outcome). Filter by sample, substrate, project, kind, run_id, outcome "
+               "or a time window. Growths from before this record existed are rebuilt from the "
+               "experiment rows (outcome 'migrated', no trains)."),
+        Op("get_growth", GrowthId, GrowthInfo,
+           doc="One growth with its layers and every train (fire): pulses asked and fired, "
+               "slot and material, the sample angle, the mask at both ends, temperature and "
+               "pressure at both ends, the excimer's energy. The recording holds the full detail."),
+        Op("update_growth", UpdateGrowth, GrowthInfo,
+           doc="File a growth under the right project, add notes, or correct the pyrometer "
+               "emissivity. What happened (layers, trains) is not editable.", journal=True),
+        Op("retire_growth", RetireGrowth, GrowthInfo,
+           doc="Mark a growth as recorded by mistake; it stops counting, which hands its pixel "
+               "position back. Nothing is deleted; retire=false restores it.", journal=True),
+
         Op("list_experiments", ListExperiments, ExperimentList,
-           doc="Recorded growths, newest first, optionally narrowed to one substrate "
-               "or project and to a time window."),
+           doc="The older per-layer experiment rows, newest first, optionally narrowed to "
+               "one substrate or project and to a time window. Still written beside the "
+               "growth record while clients move over; list_growths is the record."),
         Op("get_experiment", ExperimentId, ExperimentInfo),
         Op("update_experiment", UpdateExperiment, ExperimentInfo,
            doc="Correct a growth's recorded conditions -- the temperature, pressure "
@@ -370,6 +408,79 @@ DRIVER = Capability(
                "pld-service's default). Refused while the motor holding lock is released.",
            journal=True, timeout_s=MOTION_TIMEOUT_S),
         Op("move_rheed_to_position", MoveTo, Ack, journal=True, timeout_s=MOTION_TIMEOUT_S),
+        Op("rheed_on", RheedOn, RheedGunResult,
+           doc="Switch the RHEED gun on at the lab's operating values (pld driver only): "
+               "filament on at 1800 mA, HV on (25 kV), then the emission search, the "
+               "filament up in 50 mA steps (2100 mA at most) until the beam saturates. "
+               "By default (judge agent) rheed_on returns after filament and HV with the "
+               "search open (searching true) and no confirmation: you judge. Call "
+               "rheed_emission_step_up per step; each step reads the emission current and "
+               "the RHEED image's mean intensity, and both level off at saturation. Stop "
+               "with finish_rheed_on at the last step that still raised them. The hint "
+               "(saturation) sets the two side by side; it is not the decision. judge "
+               "person puts the same steps behind a `rheed_emission` pending confirmation "
+               "for a person to say up or stop; judge rule lets the emission's first two "
+               "digits decide by themselves (that last step is taken back). The message "
+               "ends with the filament / emission / RHEED-mean table. Each value can be "
+               "overridden for this call; focus and deflection depend on the alignment. "
+               "Waits for every readback, about 1-2 minutes from off to the open search. "
+               "Fails with what was and was not reached, leaving the gun as it got. Beam "
+               "position screws, incidence angle and camera gain stay with a person: keep "
+               "the camera gain fixed during the search.",
+           journal=True, timeout_s=600.0),
+        Op("rheed_emission_step_up", Empty, RheedGunResult,
+           doc="During rheed_on's open emission search: the filament up one step (50 mA), "
+               "then the emission current and RHEED intensity read after it settles. "
+               "Returns the table so far and what the step did to each. With judge "
+               "person, only when the person says up.",
+           journal=True, timeout_s=300.0),
+        Op("finish_rheed_on", FinishRheedOn, RheedGunResult,
+           doc="End rheed_on's open emission search: the filament stays at filament_ma "
+               "(one of the tried steps; left out, where it is), then focus and "
+               "deflection. With judge person, at the step the person named.",
+           journal=True, timeout_s=300.0),
+        Op("rheed_standby", RheedStandby, RheedGunResult,
+           doc="Spare the RHEED filament during a long gap with nothing to watch (pld driver "
+               "only): HV, focus and deflection stay on and the filament comes down into "
+               "1000..1500 mA, so the emission drops to about 1-2 uA. With filament_ma it "
+               "goes there; without, it steps down from 1500 mA, 50 mA at a time, until the "
+               "emission is at most 2 uA (1000 mA at the lowest; the message says if it is "
+               "still above). If the emission is already at most 2 uA at 1500 mA it stops "
+               "there (the twin's gun reads ~0.03 uA there; 1-2 uA is the lab gun). It "
+               "blocks while the filament ramps (pld-service 30 mA/s, ~20 s). When to use "
+               "it: a gap of more than ~5 min with nothing to watch (waiting on a person, "
+               "a long ramp or anneal). The working current is kept for rheed_resume; called again "
+               "in standby it only moves the standby current. Refused while the gun is not "
+               "on or an emission search is open; rheed_on is refused in standby. Added "
+               "to the recording as a rheed_standby event. Yours or the operator's call: "
+               "nothing puts the gun in standby by itself.",
+           journal=True, timeout_s=600.0),
+        Op("rheed_resume", Empty, RheedGunResult,
+           doc="Back from rheed_standby: the filament to the working current it had, then "
+               "the emission (and RHEED intensity) read there, beside the emission before "
+               "standby. The beam returns as the filament rises (pld-service ramps 30 "
+               "mA/s, so it blocks ~15-20 s), so resume a minute before the next fire. A "
+               "rheed_resume event in the recording.",
+           journal=True, timeout_s=360.0),
+        Op("rheed_off", Empty, RheedGunResult,
+           doc="Switch the RHEED gun's HV and filament off, ramped (pld-service's "
+               "rheed_all_off_gentle; pld driver only): about two minutes from full. "
+               "The normal way off at the end of a substrate.",
+           journal=True, timeout_s=360.0),
+        Op("add_rheed_box", AddRheedBox, RheedBoxResult,
+           doc="Draw an integration box on the RHEED image, as the operator does in the "
+               "Deck: rheed.integrator then records its intensity every frame (the growth "
+               "oscillations), and with stft its short-time FT. Pick it from "
+               "rheed.camera.image (and the simulated spot positions): a box a little "
+               "larger than the spot, e.g. around the specular spot, a first-order rod, and "
+               "a dark background patch. The box gets a new id of its own (from 1000), so "
+               "the operator's boxes are never overwritten; it must lie inside the frame. "
+               "Draw boxes before start_storage, so the whole growth is recorded.",
+           journal=True),
+        Op("remove_rheed_box", RemoveRheedBox, RheedBoxResult,
+           doc="Remove an agent box (id from add_rheed_box). The operator's boxes are "
+               "theirs to remove. Refused while recording: it would cut its trace.",
+           journal=True),
         Op("rotate_sample_to", SampleAngle, Ack,
            doc="Rotate the sample stage to an absolute angle in degrees. Blocks until the move completes. Refused "
                "while the motor holding lock is released (see is_motor_free).",
@@ -399,19 +510,35 @@ DRIVER = Capability(
                "which drives the control MFC itself. pld-service has no gate: closing "
                "it sets MFC1 to zero, opening it does nothing (set_mfc_flow flows at "
                "once).", journal=True),
-        Op("set_pressure", SetPressure, Ack,
-           doc="Set the chamber pressure in Torr. Under pld-service (the default) it "
-               "sets the service's pressure-control setpoint, which picks its regime "
-               "(<= 2e-4 low, >= 3e-3 high; between is refused) and takes effect once "
-               "set_pressure_control(on=True) is on. Under --use-legacy-mi-mode on the "
-               "real chamber a person sets it by hand: this raises a `pressure` pending "
-               "confirmation for them, resolved with confirm once they have; in the "
-               "simulator it sets the setpoint directly. Read it back with "
-               "get_current_pressure.", journal=True),
-        Op("set_pressure_control", SetPressureControl, Ack,
-           doc="Turn closed-loop pressure control on or off. On: the controller owns "
-               "the control MFC and holds set_pressure's setpoint. Off: flow reverts "
-               "to whatever set_mfc_flow last set, gated by set_mfc_control.", journal=True),
+        Op("set_pressure_control", SetPressureControl, PressureControlResult,
+           doc="Pressure control on or off, under pld-service. Control first, then the "
+               "setpoint: on arms control and moves nothing (state `armed`); "
+               "set_pressure_setpoint then starts it. Off stops it and clears the "
+               "setpoint (MFC1 left as it is, a running regime switch cancelled with "
+               "valves and IG1 as they are), as every interlock stop does: the next "
+               "control needs a setpoint again. The result is control's state after it "
+               "(off, armed, switching, regulating) and pld-service's reply.", journal=True),
+        Op("set_pressure_setpoint", SetPressureSetpoint, PressureControlResult,
+           doc="The chamber pressure in Torr. Under pld-service it is refused while "
+               "pressure control is off: set_pressure_control(on=True) first. The "
+               "setpoint picks the regime (<= 2e-4 low, 3e-3..1e-1 high; between and "
+               "above is refused). In the regime control is in, it retargets at once. Otherwise "
+               "pld-service switches to the regime first, skipping any step already "
+               "done: MV11 open; to high: MFC1 0, IG1 off, 10 s, MV10 closed; to low: "
+               "MFC1 0, CDG10 below 3e-3, MV10 open, 10 s, IG1 on (if safe); a closed "
+               "CV301 is opened first. Control then regulates (state `switching`, then "
+               "`regulating`). In the high regime pld-service turns the bypass valve "
+               "to the setpoint's band (open to 1e-2, middle to 3e-2, close to 1e-1), "
+               "holding the lower of the old and new setpoints while it turns; a failed "
+               "turn switches control off. wait=true returns once regulating within "
+               "`tolerance` of it with the valve steady (bypass_band_state), and fails if control stops or the setpoint changes meanwhile, "
+               "or within ~5 s if the valve cannot turn ('valve not turned to <band>: <why>'; control then stays on). "
+               "A band turn plus settling takes ~2 min (more than some MCP clients wait for "
+               "one call: they move it to the background; the op goes on). "
+               "Under --use-legacy-mi-mode on the real chamber a person sets it by "
+               "hand: a `pressure` pending confirmation, resolved with confirm. Read "
+               "it back with get_current_pressure before heating or growing.",
+           journal=True, timeout_s=600.0),
         Op("initiate_heating_laser", Empty, Ack, journal=True),
         Op("turn_off_heating_laser", TurnOffHeatingLaser, Ack,
            doc="Turn the heating laser off. Refused while the substrate reads above "
@@ -422,7 +549,28 @@ DRIVER = Capability(
                "force=true overrides.", journal=True),
         Op("start_storage", StartStorage, StorageResult, journal=True),
         Op("end_storage", EndStorage, StorageResult, journal=True),
-        Op("finish_experiment_record", FinishExperimentRecord, ExperimentRecordId, journal=True),
+        Op("pause_storage", Empty, StorageResult, journal=True,
+           doc="Pause the recording without ending it: no RHEED frames, detections or "
+               "integrations are kept until resume_storage, while events and the chamber "
+               "log go on (the timeline stays whole). For a stretch with nothing to watch; "
+               "the growth goes on. Marked in the recording (recording_paused). A frame "
+               "interval set before stays set through pause and resume."),
+        Op("resume_storage", Empty, StorageResult, journal=True,
+           doc="Keep everything again after pause_storage (recording_resumed)."),
+        Op("set_storage_frame_interval", SetStorageFrameInterval, StorageResult, journal=True,
+           doc="Time-lapse for the recording in progress: keep one RHEED frame every "
+               "interval_s seconds (from a few s up to 600 = one every 10 min) during a long "
+               "wait, then 0 for every frame again before the next fire (every frame = up "
+               "to storage's 5 fps, not the camera's rate). It stays set through "
+               "pause_storage/resume_storage. Integrations, the "
+               "log and events keep their full rate, so the analysis lines the sparse frames "
+               "up with them. Marked in the recording (frame_interval). start_storage takes "
+               "frame_interval_s to start in time-lapse."),
+        Op("finish_experiment_record", FinishExperimentRecord, ExperimentRecordId, journal=True,
+           doc="Write the older experiment row for a deposition, with the conditions given. "
+               "The growth record itself (list_growths) is written by the driver as it fires "
+               "and needs nothing from this; the row is kept, and linked to the growth layer "
+               "it describes, while clients move over to growths."),
 
         # --- long-running automatic ops: return immediately, tracked via
         # state.current_task (see TaskEvent on the update channel).
@@ -449,7 +597,11 @@ DRIVER = Capability(
                "(ask the person, then set it) or the target is set to 0 (never "
                "pre-ablate it). Give num_pulse only when the person asked for a "
                "different amount this time.", journal=True),
-        Op("perform_deposition", PerformDeposition, TaskAck, journal=True),
+        Op("perform_deposition", PerformDeposition, TaskAck, journal=True,
+           doc="Select the target, open the shutter and fire. The fire is recorded as it "
+               "happens: a train of the sample's open deposition growth (list_growths), one "
+               "growth per sample per recording, so a bilayer from two calls is one growth "
+               "with two layers. A dry run fires nothing and is recorded as a dry-run growth."),
         Op("anneal", Anneal, TaskAck, journal=True),
         Op("stop_deposition", StopDeposition, StopDepositionResult,
            doc="Abort the deposition or preablation now: ends the running "
@@ -474,13 +626,13 @@ DRIVER = Capability(
                "interrupt a PASCAL command.", journal=True, timeout_s=60.0),
 
         # --- gated: laser pulse energy (unread physical meter)
-        Op("begin_set_laser_power", BeginSetLaserPower, Ack,
+        Op("begin_set_laser_power", BeginSetLaserPower, LaserPowerSet,
            doc="Set the laser pulse energy at the meter, `laser_power` in mJ (the name is "
                "historical). Under pld-service no one reads the meter: the excimer runs in "
                "energy mode at laser_power divided by today's laser test ratio (meter / "
                "source), and no confirmation is raised. Refused when there was no laser "
                "test today: run begin_laser_test first. Skipped when this energy is "
-               "already set from today's test (force=true sets it again). "
+               "already set from today's test (force=true sets it again); the reply's message says which. "
                "Under --use-legacy-mi-mode: closes the sample shutter, turns the carousel "
                "to Clear and raises a `laser_power` confirmation for the person reading "
                "the meter; call nothing else until confirm_laser_power.",
@@ -493,7 +645,8 @@ DRIVER = Capability(
         Op("begin_laser_test", Empty, Ack,
            doc="Start the daily laser test, once a day before the first deposition: "
                "closes the sample shutter, turns the carousel to Clear (the energy meter "
-               "is at the exit port) and runs the excimer in HV mode at 21 kV. Raises a "
+               "is at the exit port) and runs the excimer in HV mode at 21 kV. Refused, "
+               "with nothing moved, unless the excimer is ON (chamber.pld.laser_on first). Raises a "
                "`laser_test` pending confirmation: the person either says yes, and you "
                "call fire_laser_test (100 pulses at 1 Hz), or fires the laser "
                "themselves. Then confirm_laser_test with the meter's average. Call "
@@ -501,7 +654,8 @@ DRIVER = Capability(
            journal=True, timeout_s=MOTION_TIMEOUT_S),
         Op("fire_laser_test", Empty, TaskAck,
            doc="Fire the laser test's 100 pulses at 1 Hz into the meter, after the person "
-               "said yes; about 100 s. A task: its result carries source_mj, the "
+               "said yes; about 100 s. Refused unless the excimer is ON. A task: its result "
+               "carries source_mj, the "
                "excimer's average energy while it fired. stop_deposition stops it.",
            journal=True),
         Op("confirm_laser_test", ConfirmLaserTest, LaserTest,
@@ -539,9 +693,10 @@ DRIVER = Capability(
                "ends the run; nothing is undone or retried. stop_deposition and cancel_task "
                "cancel it. Needs a substrate and project loaded (no_sample=true for a rehearsal). "
                "Each fire with the shutter open grows a layer of the selected target's material "
-               "(consecutive fires on one material merge): a sequence_layer journal row and a growth "
-               "record with the sequence ref, as perform_deposition plus finish_experiment_record "
-               "would. record={project_name, ...} wraps the run in a recording.",
+               "(consecutive fires on one material merge): a sequence_layer journal row, an "
+               "experiment row with the sequence ref, and a layer of the run's growth "
+               "(state.sequence.growth_id; get_growth), whose trains are each fire. "
+               "record={project_name, ...} wraps the run in a recording.",
            journal=True, timeout_s=MOTION_TIMEOUT_S),
         Op("pause_sequence", Empty, Ack,
            doc="Pause the running sequence: a wait stops counting, a waited fire stops its "
@@ -619,7 +774,8 @@ DRIVER = Capability(
         Op("get_sample", SampleId, SampleDetail,
            doc="One sample plus its layer stack, bottom-up. The stack is derived from "
                "the deposition steps that succeeded on it, so it reflects what was "
-               "actually grown rather than what was planned."),
+               "actually grown rather than what was planned. Each layer names its "
+               "growth (growth_id, layer_seq) for get_growth."),
         Op("sample_history", ListSteps, StepList,
            doc="The step journal: what happened, in order, with parameters, outcome, "
                "duration and who asked for it. Filter by sample or by chamber session."),

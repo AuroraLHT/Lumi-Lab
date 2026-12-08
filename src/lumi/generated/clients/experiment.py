@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: 98ccd27487ab29dc
+# contract_hash: 3119664f367ed372
 
 """Generated clients for the experiment node."""
 
@@ -19,7 +19,7 @@ from lumi.base.mq import CapabilityClient
 from lumi.contracts.experiment import DRIVER
 from lumi.contracts.payloads.chamber import LogEntry
 from lumi.contracts.payloads.common import Ack, Empty
-from lumi.contracts.payloads.experiment import AddMeasurement, Anneal, AttachMeasurementFile, AutoAlignMaskCenter, BeginSetLaserPower, CancelTask, CancelTaskResult, CenterMaskPos, CheckLogging, CheckMiMode, ConfirmCenterMask, ConfirmLaserPower, ConfirmLaserTest, ConfirmMaskCenter, ConfirmProceed, CoolDown, CurrentSubstrateResponse, CurrentTarget, EndStorage, ExperimentId, ExperimentInfo, ExperimentList, ExperimentRecordId, ExperimentState, FinishCurrentPixel, FinishExperimentRecord, GetSequence, LaserPowerResult, LaserSettings, LaserTest, LaserTestList, ListExperiments, ListLaserTests, ListMeasurements, ListQuery, ListRecords, ListSamples, ListSequences, ListSnapshots, ListSteps, ListSubstrates, LoggingAlive, LoggingStatus, MaskAlignResult, MaskPosition, MeasurementFileId, MeasurementFileInfo, MeasurementId, MeasurementInfo, MeasurementList, MfcQuery, MfcStatus, MiModeStatus, MotorFree, MoveMask, MoveTo, PendingStatus, PerformDeposition, PerformPreablation, PixelCheckStatus, PixelIndex, PixelMoveResult, PressureReading, ProjectId, ProjectInfo, ProjectList, PumpStatus, RecordId, RecordInfo, RecordList, RegisterProject, RegisterSubstrate, ReopenPosition, ReopenResult, ResolvePixelCheck, ResumeSubstrate, RetireExperiment, RetireMeasurement, RetireMeasurementFile, RetireProject, RetireRecord, RetireSnapshot, RetireSubstrate, RunSequence, SampleAngle, SampleDetail, SampleId, SampleInfo, SampleList, SaveSequence, SequenceInfo, SequenceList, SequenceRef, SetLaserEnergy, SetLaserHv, SetMfcControl, SetMfcFlow, SetPressure, SetPressureControl, SetRheedGain, SetTarget, SetTargetPreablation, SnapshotId, SnapshotInfo, SnapshotList, StartMiLogging, StartStorage, StepList, StopDeposition, StopDepositionResult, StorageResult, SubstrateId, SubstrateInfo, SubstrateList, TakeSnapshot, TargetId, TargetMap, TargetName, TargetPreablation, TargetPreablationList, TaskAck, TaskEvent, TemperatureReading, ToTemperature, TurnOffHeatingLaser, UpdateExperiment, UpdateMeasurement, UpdateProject, UpdateRecord, UpdateSample, UpdateSubstrate, ValveStatus
+from lumi.contracts.payloads.experiment import AddMeasurement, AddRheedBox, Anneal, AttachMeasurementFile, AutoAlignMaskCenter, BeginSetLaserPower, CancelTask, CancelTaskResult, CenterMaskPos, CheckLogging, CheckMiMode, ConfirmCenterMask, ConfirmLaserPower, ConfirmLaserTest, ConfirmMaskCenter, ConfirmProceed, CoolDown, CurrentSubstrateResponse, CurrentTarget, EndStorage, ExperimentId, ExperimentInfo, ExperimentList, ExperimentRecordId, ExperimentState, FinishCurrentPixel, FinishExperimentRecord, FinishRheedOn, GetSequence, GrowthId, GrowthInfo, GrowthList, LaserPowerResult, LaserPowerSet, LaserSettings, LaserTest, LaserTestList, ListExperiments, ListGrowths, ListLaserTests, ListMeasurements, ListQuery, ListRecords, ListSamples, ListSequences, ListSnapshots, ListSteps, ListSubstrates, LoggingAlive, LoggingStatus, MaskAlignResult, MaskPosition, MeasurementFileId, MeasurementFileInfo, MeasurementId, MeasurementInfo, MeasurementList, MfcQuery, MfcStatus, MiModeStatus, MotorFree, MoveMask, MoveTo, PendingStatus, PerformDeposition, PerformPreablation, PixelCheckStatus, PixelIndex, PixelMoveResult, PressureControlResult, PressureReading, ProjectId, ProjectInfo, ProjectList, PumpStatus, RecordId, RecordInfo, RecordList, RegisterProject, RegisterSubstrate, RemoveRheedBox, ReopenPosition, ReopenResult, ResolvePixelCheck, ResumeSubstrate, RetireExperiment, RetireGrowth, RetireMeasurement, RetireMeasurementFile, RetireProject, RetireRecord, RetireSnapshot, RetireSubstrate, RheedBoxResult, RheedGunResult, RheedOn, RheedStandby, RunSequence, SampleAngle, SampleDetail, SampleId, SampleInfo, SampleList, SaveSequence, SequenceInfo, SequenceList, SequenceRef, SetLaserEnergy, SetLaserHv, SetMfcControl, SetMfcFlow, SetPressureControl, SetPressureSetpoint, SetRheedGain, SetStorageFrameInterval, SetTarget, SetTargetPreablation, SnapshotId, SnapshotInfo, SnapshotList, StartMiLogging, StartStorage, StepList, StopDeposition, StopDepositionResult, StorageResult, SubstrateId, SubstrateInfo, SubstrateList, TakeSnapshot, TargetId, TargetMap, TargetName, TargetPreablation, TargetPreablationList, TaskAck, TaskEvent, TemperatureReading, ToTemperature, TurnOffHeatingLaser, UpdateExperiment, UpdateGrowth, UpdateMeasurement, UpdateProject, UpdateRecord, UpdateSample, UpdateSubstrate, ValveStatus
 
 
 class ExperimentDriverClient(CapabilityClient):
@@ -120,8 +120,24 @@ class ExperimentDriverClient(CapabilityClient):
         """Hide a project from listings. Its experiments are untouched and stay readable; retire=false restores it."""
         return await self.call("retire_project", req)  # type: ignore[return-value]
 
+    async def list_growths(self, req: ListGrowths) -> GrowthList:
+        """The growth record, newest first: one entry per sequence run, per set of depositions made on one sample (ended by finish_current_pixel / finish_substrate, a deposition on another sample, a sequence, or 12 h with no fire; a recording per layer is still one growth), or per spell of fires made outside Lumi's ops ('manual'), each with its layers (bottom-up) and recording names. Written by the driver as the chamber fires, failed and cancelled runs included (outcome). Filter by sample, substrate, project, kind, run_id, outcome or a time window. Growths from before this record existed are rebuilt from the experiment rows (outcome 'migrated', no trains)."""
+        return await self.call("list_growths", req)  # type: ignore[return-value]
+
+    async def get_growth(self, req: GrowthId) -> GrowthInfo:
+        """One growth with its layers and every train (fire): pulses asked and fired, slot and material, the sample angle, the mask at both ends, temperature and pressure at both ends, the excimer's energy. The recording holds the full detail."""
+        return await self.call("get_growth", req)  # type: ignore[return-value]
+
+    async def update_growth(self, req: UpdateGrowth) -> GrowthInfo:
+        """File a growth under the right project, add notes, or correct the pyrometer emissivity. What happened (layers, trains) is not editable."""
+        return await self.call("update_growth", req)  # type: ignore[return-value]
+
+    async def retire_growth(self, req: RetireGrowth) -> GrowthInfo:
+        """Mark a growth as recorded by mistake; it stops counting, which hands its pixel position back. Nothing is deleted; retire=false restores it."""
+        return await self.call("retire_growth", req)  # type: ignore[return-value]
+
     async def list_experiments(self, req: ListExperiments) -> ExperimentList:
-        """Recorded growths, newest first, optionally narrowed to one substrate or project and to a time window."""
+        """The older per-layer experiment rows, newest first, optionally narrowed to one substrate or project and to a time window. Still written beside the growth record while clients move over; list_growths is the record."""
         return await self.call("list_experiments", req)  # type: ignore[return-value]
 
     async def get_experiment(self, req: ExperimentId) -> ExperimentInfo:
@@ -263,6 +279,38 @@ class ExperimentDriverClient(CapabilityClient):
         """Call driver.move_rheed_to_position."""
         return await self.call("move_rheed_to_position", req)  # type: ignore[return-value]
 
+    async def rheed_on(self, req: RheedOn) -> RheedGunResult:
+        """Switch the RHEED gun on at the lab's operating values (pld driver only): filament on at 1800 mA, HV on (25 kV), then the emission search, the filament up in 50 mA steps (2100 mA at most) until the beam saturates. By default (judge agent) rheed_on returns after filament and HV with the search open (searching true) and no confirmation: you judge. Call rheed_emission_step_up per step; each step reads the emission current and the RHEED image's mean intensity, and both level off at saturation. Stop with finish_rheed_on at the last step that still raised them. The hint (saturation) sets the two side by side; it is not the decision. judge person puts the same steps behind a `rheed_emission` pending confirmation for a person to say up or stop; judge rule lets the emission's first two digits decide by themselves (that last step is taken back). The message ends with the filament / emission / RHEED-mean table. Each value can be overridden for this call; focus and deflection depend on the alignment. Waits for every readback, about 1-2 minutes from off to the open search. Fails with what was and was not reached, leaving the gun as it got. Beam position screws, incidence angle and camera gain stay with a person: keep the camera gain fixed during the search."""
+        return await self.call("rheed_on", req)  # type: ignore[return-value]
+
+    async def rheed_emission_step_up(self) -> RheedGunResult:
+        """During rheed_on's open emission search: the filament up one step (50 mA), then the emission current and RHEED intensity read after it settles. Returns the table so far and what the step did to each. With judge person, only when the person says up."""
+        return await self.call("rheed_emission_step_up")  # type: ignore[return-value]
+
+    async def finish_rheed_on(self, req: FinishRheedOn) -> RheedGunResult:
+        """End rheed_on's open emission search: the filament stays at filament_ma (one of the tried steps; left out, where it is), then focus and deflection. With judge person, at the step the person named."""
+        return await self.call("finish_rheed_on", req)  # type: ignore[return-value]
+
+    async def rheed_standby(self, req: RheedStandby) -> RheedGunResult:
+        """Spare the RHEED filament during a long gap with nothing to watch (pld driver only): HV, focus and deflection stay on and the filament comes down into 1000..1500 mA, so the emission drops to about 1-2 uA. With filament_ma it goes there; without, it steps down from 1500 mA, 50 mA at a time, until the emission is at most 2 uA (1000 mA at the lowest; the message says if it is still above). If the emission is already at most 2 uA at 1500 mA it stops there (the twin's gun reads ~0.03 uA there; 1-2 uA is the lab gun). It blocks while the filament ramps (pld-service 30 mA/s, ~20 s). When to use it: a gap of more than ~5 min with nothing to watch (waiting on a person, a long ramp or anneal). The working current is kept for rheed_resume; called again in standby it only moves the standby current. Refused while the gun is not on or an emission search is open; rheed_on is refused in standby. Added to the recording as a rheed_standby event. Yours or the operator's call: nothing puts the gun in standby by itself."""
+        return await self.call("rheed_standby", req)  # type: ignore[return-value]
+
+    async def rheed_resume(self) -> RheedGunResult:
+        """Back from rheed_standby: the filament to the working current it had, then the emission (and RHEED intensity) read there, beside the emission before standby. The beam returns as the filament rises (pld-service ramps 30 mA/s, so it blocks ~15-20 s), so resume a minute before the next fire. A rheed_resume event in the recording."""
+        return await self.call("rheed_resume")  # type: ignore[return-value]
+
+    async def rheed_off(self) -> RheedGunResult:
+        """Switch the RHEED gun's HV and filament off, ramped (pld-service's rheed_all_off_gentle; pld driver only): about two minutes from full. The normal way off at the end of a substrate."""
+        return await self.call("rheed_off")  # type: ignore[return-value]
+
+    async def add_rheed_box(self, req: AddRheedBox) -> RheedBoxResult:
+        """Draw an integration box on the RHEED image, as the operator does in the Deck: rheed.integrator then records its intensity every frame (the growth oscillations), and with stft its short-time FT. Pick it from rheed.camera.image (and the simulated spot positions): a box a little larger than the spot, e.g. around the specular spot, a first-order rod, and a dark background patch. The box gets a new id of its own (from 1000), so the operator's boxes are never overwritten; it must lie inside the frame. Draw boxes before start_storage, so the whole growth is recorded."""
+        return await self.call("add_rheed_box", req)  # type: ignore[return-value]
+
+    async def remove_rheed_box(self, req: RemoveRheedBox) -> RheedBoxResult:
+        """Remove an agent box (id from add_rheed_box). The operator's boxes are theirs to remove. Refused while recording: it would cut its trace."""
+        return await self.call("remove_rheed_box", req)  # type: ignore[return-value]
+
     async def rotate_sample_to(self, req: SampleAngle) -> Ack:
         """Rotate the sample stage to an absolute angle in degrees. Blocks until the move completes. Refused while the motor holding lock is released (see is_motor_free)."""
         return await self.call("rotate_sample_to", req)  # type: ignore[return-value]
@@ -287,13 +335,13 @@ class ExperimentDriverClient(CapabilityClient):
         """Open or close the MFC master gate (PASCAL's `MFC Control`). One gate for every channel, so disabling it stops all MFCs at once, leaving their flow setpoints untouched. Not needed under pressure control, which drives the control MFC itself. pld-service has no gate: closing it sets MFC1 to zero, opening it does nothing (set_mfc_flow flows at once)."""
         return await self.call("set_mfc_control", req)  # type: ignore[return-value]
 
-    async def set_pressure(self, req: SetPressure) -> Ack:
-        """Set the chamber pressure in Torr. Under pld-service (the default) it sets the service's pressure-control setpoint, which picks its regime (<= 2e-4 low, >= 3e-3 high; between is refused) and takes effect once set_pressure_control(on=True) is on. Under --use-legacy-mi-mode on the real chamber a person sets it by hand: this raises a `pressure` pending confirmation for them, resolved with confirm once they have; in the simulator it sets the setpoint directly. Read it back with get_current_pressure."""
-        return await self.call("set_pressure", req)  # type: ignore[return-value]
-
-    async def set_pressure_control(self, req: SetPressureControl) -> Ack:
-        """Turn closed-loop pressure control on or off. On: the controller owns the control MFC and holds set_pressure's setpoint. Off: flow reverts to whatever set_mfc_flow last set, gated by set_mfc_control."""
+    async def set_pressure_control(self, req: SetPressureControl) -> PressureControlResult:
+        """Pressure control on or off, under pld-service. Control first, then the setpoint: on arms control and moves nothing (state `armed`); set_pressure_setpoint then starts it. Off stops it and clears the setpoint (MFC1 left as it is, a running regime switch cancelled with valves and IG1 as they are), as every interlock stop does: the next control needs a setpoint again. The result is control's state after it (off, armed, switching, regulating) and pld-service's reply."""
         return await self.call("set_pressure_control", req)  # type: ignore[return-value]
+
+    async def set_pressure_setpoint(self, req: SetPressureSetpoint) -> PressureControlResult:
+        """The chamber pressure in Torr. Under pld-service it is refused while pressure control is off: set_pressure_control(on=True) first. The setpoint picks the regime (<= 2e-4 low, 3e-3..1e-1 high; between and above is refused). In the regime control is in, it retargets at once. Otherwise pld-service switches to the regime first, skipping any step already done: MV11 open; to high: MFC1 0, IG1 off, 10 s, MV10 closed; to low: MFC1 0, CDG10 below 3e-3, MV10 open, 10 s, IG1 on (if safe); a closed CV301 is opened first. Control then regulates (state `switching`, then `regulating`). In the high regime pld-service turns the bypass valve to the setpoint's band (open to 1e-2, middle to 3e-2, close to 1e-1), holding the lower of the old and new setpoints while it turns; a failed turn switches control off. wait=true returns once regulating within `tolerance` of it with the valve steady (bypass_band_state), and fails if control stops or the setpoint changes meanwhile, or within ~5 s if the valve cannot turn ('valve not turned to <band>: <why>'; control then stays on). A band turn plus settling takes ~2 min (more than some MCP clients wait for one call: they move it to the background; the op goes on). Under --use-legacy-mi-mode on the real chamber a person sets it by hand: a `pressure` pending confirmation, resolved with confirm. Read it back with get_current_pressure before heating or growing."""
+        return await self.call("set_pressure_setpoint", req)  # type: ignore[return-value]
 
     async def initiate_heating_laser(self) -> Ack:
         """Call driver.initiate_heating_laser."""
@@ -311,8 +359,20 @@ class ExperimentDriverClient(CapabilityClient):
         """Call driver.end_storage."""
         return await self.call("end_storage", req)  # type: ignore[return-value]
 
+    async def pause_storage(self) -> StorageResult:
+        """Pause the recording without ending it: no RHEED frames, detections or integrations are kept until resume_storage, while events and the chamber log go on (the timeline stays whole). For a stretch with nothing to watch; the growth goes on. Marked in the recording (recording_paused). A frame interval set before stays set through pause and resume."""
+        return await self.call("pause_storage")  # type: ignore[return-value]
+
+    async def resume_storage(self) -> StorageResult:
+        """Keep everything again after pause_storage (recording_resumed)."""
+        return await self.call("resume_storage")  # type: ignore[return-value]
+
+    async def set_storage_frame_interval(self, req: SetStorageFrameInterval) -> StorageResult:
+        """Time-lapse for the recording in progress: keep one RHEED frame every interval_s seconds (from a few s up to 600 = one every 10 min) during a long wait, then 0 for every frame again before the next fire (every frame = up to storage's 5 fps, not the camera's rate). It stays set through pause_storage/resume_storage. Integrations, the log and events keep their full rate, so the analysis lines the sparse frames up with them. Marked in the recording (frame_interval). start_storage takes frame_interval_s to start in time-lapse."""
+        return await self.call("set_storage_frame_interval", req)  # type: ignore[return-value]
+
     async def finish_experiment_record(self, req: FinishExperimentRecord) -> ExperimentRecordId:
-        """Call driver.finish_experiment_record."""
+        """Write the older experiment row for a deposition, with the conditions given. The growth record itself (list_growths) is written by the driver as it fires and needs nothing from this; the row is kept, and linked to the growth layer it describes, while clients move over to growths."""
         return await self.call("finish_experiment_record", req)  # type: ignore[return-value]
 
     async def to_temperature(self, req: ToTemperature) -> TaskAck:
@@ -328,7 +388,7 @@ class ExperimentDriverClient(CapabilityClient):
         return await self.call("perform_preablation", req)  # type: ignore[return-value]
 
     async def perform_deposition(self, req: PerformDeposition) -> TaskAck:
-        """Call driver.perform_deposition."""
+        """Select the target, open the shutter and fire. The fire is recorded as it happens: a train of the sample's open deposition growth (list_growths), one growth per sample per recording, so a bilayer from two calls is one growth with two layers. A dry run fires nothing and is recorded as a dry-run growth."""
         return await self.call("perform_deposition", req)  # type: ignore[return-value]
 
     async def anneal(self, req: Anneal) -> TaskAck:
@@ -343,8 +403,8 @@ class ExperimentDriverClient(CapabilityClient):
         """End the running long task, whatever it is (state.current_task); its task_result is ok=false, aborted=true. A deposition or preablation is stopped as stop_deposition stops it, laser first. A to_temperature, cool_down or anneal switches the PID off, leaving the heating LD at the current it carries now: no new setpoint, so nothing heats or cools harder than it was. The substrate then settles where that current puts it; to_temperature takes it from there. A heater already on manual current is left as it is. task_id, if given, cancels only that task. Nothing running: nothing done. Refused under --use-legacy-mi-mode, which cannot interrupt a PASCAL command."""
         return await self.call("cancel_task", req)  # type: ignore[return-value]
 
-    async def begin_set_laser_power(self, req: BeginSetLaserPower) -> Ack:
-        """Set the laser pulse energy at the meter, `laser_power` in mJ (the name is historical). Under pld-service no one reads the meter: the excimer runs in energy mode at laser_power divided by today's laser test ratio (meter / source), and no confirmation is raised. Refused when there was no laser test today: run begin_laser_test first. Skipped when this energy is already set from today's test (force=true sets it again). Under --use-legacy-mi-mode: closes the sample shutter, turns the carousel to Clear and raises a `laser_power` confirmation for the person reading the meter; call nothing else until confirm_laser_power."""
+    async def begin_set_laser_power(self, req: BeginSetLaserPower) -> LaserPowerSet:
+        """Set the laser pulse energy at the meter, `laser_power` in mJ (the name is historical). Under pld-service no one reads the meter: the excimer runs in energy mode at laser_power divided by today's laser test ratio (meter / source), and no confirmation is raised. Refused when there was no laser test today: run begin_laser_test first. Skipped when this energy is already set from today's test (force=true sets it again); the reply's message says which. Under --use-legacy-mi-mode: closes the sample shutter, turns the carousel to Clear and raises a `laser_power` confirmation for the person reading the meter; call nothing else until confirm_laser_power."""
         return await self.call("begin_set_laser_power", req)  # type: ignore[return-value]
 
     async def confirm_laser_power(self, req: ConfirmLaserPower) -> LaserPowerResult:
@@ -352,11 +412,11 @@ class ExperimentDriverClient(CapabilityClient):
         return await self.call("confirm_laser_power", req)  # type: ignore[return-value]
 
     async def begin_laser_test(self) -> Ack:
-        """Start the daily laser test, once a day before the first deposition: closes the sample shutter, turns the carousel to Clear (the energy meter is at the exit port) and runs the excimer in HV mode at 21 kV. Raises a `laser_test` pending confirmation: the person either says yes, and you call fire_laser_test (100 pulses at 1 Hz), or fires the laser themselves. Then confirm_laser_test with the meter's average. Call nothing that moves the carousel in between."""
+        """Start the daily laser test, once a day before the first deposition: closes the sample shutter, turns the carousel to Clear (the energy meter is at the exit port) and runs the excimer in HV mode at 21 kV. Refused, with nothing moved, unless the excimer is ON (chamber.pld.laser_on first). Raises a `laser_test` pending confirmation: the person either says yes, and you call fire_laser_test (100 pulses at 1 Hz), or fires the laser themselves. Then confirm_laser_test with the meter's average. Call nothing that moves the carousel in between."""
         return await self.call("begin_laser_test")  # type: ignore[return-value]
 
     async def fire_laser_test(self) -> TaskAck:
-        """Fire the laser test's 100 pulses at 1 Hz into the meter, after the person said yes; about 100 s. A task: its result carries source_mj, the excimer's average energy while it fired. stop_deposition stops it."""
+        """Fire the laser test's 100 pulses at 1 Hz into the meter, after the person said yes; about 100 s. Refused unless the excimer is ON. A task: its result carries source_mj, the excimer's average energy while it fired. stop_deposition stops it."""
         return await self.call("fire_laser_test")  # type: ignore[return-value]
 
     async def confirm_laser_test(self, req: ConfirmLaserTest) -> LaserTest:
@@ -384,7 +444,7 @@ class ExperimentDriverClient(CapabilityClient):
         return await self.call("approve_sequence", req)  # type: ignore[return-value]
 
     async def run_sequence(self, req: RunSequence) -> TaskAck:
-        """Run one approved version on pld-service; refused if that version is not approved. Returns a TaskAck at once; progress is `sequence` in the driver state and each step goes in the step journal. meter_energy steps need today's laser test. While it runs pld-service refuses every other operation, from every client, except stop_fire, stop_motors (which cancels it), the RHEED all-offs and pause/cancel. A failed step ends the run; nothing is undone or retried. stop_deposition and cancel_task cancel it. Needs a substrate and project loaded (no_sample=true for a rehearsal). Each fire with the shutter open grows a layer of the selected target's material (consecutive fires on one material merge): a sequence_layer journal row and a growth record with the sequence ref, as perform_deposition plus finish_experiment_record would. record={project_name, ...} wraps the run in a recording."""
+        """Run one approved version on pld-service; refused if that version is not approved. Returns a TaskAck at once; progress is `sequence` in the driver state and each step goes in the step journal. meter_energy steps need today's laser test. While it runs pld-service refuses every other operation, from every client, except stop_fire, stop_motors (which cancels it), the RHEED all-offs and pause/cancel. A failed step ends the run; nothing is undone or retried. stop_deposition and cancel_task cancel it. Needs a substrate and project loaded (no_sample=true for a rehearsal). Each fire with the shutter open grows a layer of the selected target's material (consecutive fires on one material merge): a sequence_layer journal row, an experiment row with the sequence ref, and a layer of the run's growth (state.sequence.growth_id; get_growth), whose trains are each fire. record={project_name, ...} wraps the run in a recording."""
         return await self.call("run_sequence", req)  # type: ignore[return-value]
 
     async def pause_sequence(self) -> Ack:
@@ -464,7 +524,7 @@ class ExperimentDriverClient(CapabilityClient):
         return await self.call("list_samples", req)  # type: ignore[return-value]
 
     async def get_sample(self, req: SampleId) -> SampleDetail:
-        """One sample plus its layer stack, bottom-up. The stack is derived from the deposition steps that succeeded on it, so it reflects what was actually grown rather than what was planned."""
+        """One sample plus its layer stack, bottom-up. The stack is derived from the deposition steps that succeeded on it, so it reflects what was actually grown rather than what was planned. Each layer names its growth (growth_id, layer_seq) for get_growth."""
         return await self.call("get_sample", req)  # type: ignore[return-value]
 
     async def sample_history(self, req: ListSteps) -> StepList:

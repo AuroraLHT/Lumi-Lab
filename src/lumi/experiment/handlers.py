@@ -45,6 +45,14 @@ from lumi.contracts.payloads.chamber import LogEntry
 from lumi.contracts.payloads.common import Ack, Empty
 from lumi.contracts.payloads.experiment import (
     ConfirmLaserTest,
+    GrowthId,
+    GrowthInfo,
+    GrowthLayerInfo,
+    GrowthList,
+    GrowthTrainInfo,
+    ListGrowths,
+    RetireGrowth,
+    UpdateGrowth,
     LaserTest,
     LaserTestList,
     ListLaserTests,
@@ -70,6 +78,7 @@ from lumi.contracts.payloads.experiment import (
     AttachMeasurementFile,
     AutoAlignMaskCenter,
     BeginSetLaserPower,
+    LaserPowerSet,
     CenterMaskPos,
     CheckLogging,
     ConfirmCenterMask,
@@ -79,6 +88,7 @@ from lumi.contracts.payloads.experiment import (
     CoolDown,
     CurrentSubstrateResponse,
     CurrentTask,
+    FinishedTask,
     EndStorage,
     ExperimentId,
     ExperimentInfo,
@@ -112,6 +122,17 @@ from lumi.contracts.payloads.experiment import (
     MotorFree,
     MoveMask,
     MoveTo,
+    AddRheedBox,
+    FinishRheedOn,
+    RemoveRheedBox,
+    RheedBoxInfo,
+    RheedBoxResult,
+    RheedGunResult,
+    RheedSearch,
+    RheedOn,
+    RheedStandby,
+    RheedStandbyInfo,
+    SetStorageFrameInterval,
     PageInfo,
     PendingConfirmation,
     PendingStatus,
@@ -120,6 +141,7 @@ from lumi.contracts.payloads.experiment import (
     PixelCheckStatus,
     PixelIndex,
     PixelMoveResult,
+    PressureControlResult,
     PixelPosition,
     PressureReading,
     ProjectId,
@@ -151,8 +173,8 @@ from lumi.contracts.payloads.experiment import (
     SetLaserHv,
     SetMfcControl,
     SetMfcFlow,
-    SetPressure,
     SetPressureControl,
+    SetPressureSetpoint,
     SetRheedGain,
     SetTarget,
     SnapshotId,
@@ -188,6 +210,12 @@ from lumi.contracts.payloads.experiment import (
     ValveStatus,
 )
 from lumi.experiment.chamber import MiChamber, PldStopped
+from lumi.experiment.rheed_gun import RheedGunSettings, emission_table
+from lumi.contracts.payloads.rheed import BBox, BBoxId, RegisterBBox
+
+#: Boxes an agent draws (add_rheed_box) take ids from here up; the Deck numbers the
+#: operator's from 0, so neither overwrites the other's.
+AGENT_BOX_ID_BASE = 1000
 from lumi.experiment.db import GrowthDB, column as _column, to_epoch, to_iso
 from lumi.experiment.files import MeasurementFileStore, guess_media_type
 from lumi.experiment.journal import StepJournal
@@ -261,7 +289,7 @@ def _laser_settings(excimer) -> LaserSettings:
 
 
 #: pld-service's per-step 'sequence' events (REA 38ca32e).
-_SEQUENCE_STEP_STARTED = re.compile(r"^step \d+ of \d+")
+_SEQUENCE_STEP_STARTED = re.compile(r"^step (?P<step>\d+) of \d+")
 _SEQUENCE_STEP_ENDED = re.compile(r"^step (?P<step>\d+)(?: \(loop (?P<loops>[^)]*)\))? (?P<outcome>done|FAILED)\b")
 
 
@@ -277,10 +305,13 @@ class ExperimentHandler:
         file_store: MeasurementFileStore | None = None,
         snapshot_store: MeasurementFileStore | None = None,
         pressure_by_hand: bool = True,
+        rheed_gun: RheedGunSettings | None = None,
     ) -> None:
         self.sources = sources
+        #: The RHEED gun's operating values (`[experiment.rheed]`).
+        self.rheed_gun = rheed_gun
         #: Under legacy MI mode the real chamber's pressure is set by a person at the
-        #: gauge: set_pressure asks them (a `pressure` pending confirmation) instead of
+        #: gauge: set_pressure_setpoint asks them (a `pressure` pending confirmation) instead of
         #: commanding the controller; the simulator sets it directly. pld-service runs
         #: the pressure control itself, so under it this is ignored.
         self.pressure_by_hand = pressure_by_hand
@@ -311,11 +342,15 @@ class ExperimentHandler:
 
         self._deps: dict[str, bool] = {name: False for name in DEPENDENCY_EQUIPMENT}
         self._pending: PendingConfirmation | None = None
+        #: The RHEED boxes agents drew (add_rheed_box), by bbox id.
+        self._agent_boxes: dict[int, RheedBoxInfo] = {}
         self._current_task: CurrentTask | None = None
+        self._last_task: FinishedTask | None = None
         # The asyncio task running `_current_task`, so stop_deposition can end it, and
         # why it was stopped once it has been.
         self._task_handle: asyncio.Task | None = None
         self._stop_reason: str | None = None
+        self._finishing: set[asyncio.Task] = set()
         self._sequence_run: SequenceRun | None = None
         self._updates: asyncio.Queue[TaskEvent] = asyncio.Queue()
         # The op currently moving a motor, if any. Requests are not serialised (the
@@ -343,12 +378,19 @@ class ExperimentHandler:
         substrate. None whenever nothing is loaded, which is a normal state --
         alignment, a gas change and a warm-up are real steps that belong to the
         session and to no specimen.
+
+        Once every position is finished there is no current position, but the
+        substrate is still on the chamber: the cool-down and its snapshots belong to
+        the whole substrate, its root sample (they had sample_id null in the HZO twin
+        dry run).
         """
         m = self.manager
         substrate = m.current_substrate if m else None
         if substrate is None or substrate.db_id is None:
             return None
         row = await self.growth_db.find_sample(substrate.db_id, substrate.current_position_id)
+        if row is None:
+            row = await self.growth_db.find_sample(substrate.db_id, None)
         return row[0] if row else None
 
     def build_manager(self) -> None:
@@ -367,6 +409,7 @@ class ExperimentHandler:
             bounds=self.bounds,
             target_mapper=self.target_mapper,
             chamber_fiducial=self.sources.get("chamber_fiducial"),
+            rheed_gun=self.rheed_gun,
         )
 
     # --- state / updates -----------------------------------------------------
@@ -388,11 +431,15 @@ class ExperimentHandler:
             recording_name=m.recording_name if m else None,
             pending_confirmation=self._pending,
             current_task=self._current_task,
+            last_task=self._last_task,
             deps_available=dict(self._deps),
             laser_power_set=m._laser_power_set if m else None,
             laser_power_real=m._laser_power_real if m else None,
             center_mask_pos=self.pld_config.center_mask_pos,
             sequence=self._sequence_run,
+            rheed_search=self._rheed_search(),
+            rheed_standby=self._rheed_standby(),
+            rheed_boxes=dict(self._agent_boxes),
         )
 
     async def next_update(self) -> TaskEvent | None:
@@ -407,7 +454,18 @@ class ExperimentHandler:
         await self._updates.put(TaskEvent(
             pending_confirmation=self._pending, current_task=self._current_task,
             task_result=task_result, finished_task=finished_task,
+            rheed_search=self._rheed_search(),
+            rheed_standby=self._rheed_standby(),
+            rheed_boxes=dict(self._agent_boxes),
         ))
+
+    def _rheed_standby(self) -> RheedStandbyInfo | None:
+        view = self.manager.rheed_gun.standby_view if self.manager is not None else None
+        return RheedStandbyInfo(**view) if view is not None else None
+
+    def _rheed_search(self) -> RheedSearch | None:
+        view = self.manager.rheed_gun.search_view() if self.manager is not None else None
+        return RheedSearch(**_jsonable(view)) if view is not None else None
 
     # --- dependency liveness ---------------------------------------------------
 
@@ -454,12 +512,17 @@ class ExperimentHandler:
         """`_start_task` for a task that moves a motor: holds the motion claim until
         the task ends, so nothing else moves under a deposition or an alignment."""
         try:
+            self._refuse_if_running(kind)
             self._claim_motion(kind)
         except RuntimeError:
             coro.close()
             raise
 
+        entered = False
+
         async def moving():
+            nonlocal entered
+            entered = True
             try:
                 return await coro
             finally:
@@ -467,16 +530,41 @@ class ExperimentHandler:
 
         wrapped = moving()
         try:
-            return await self._start_task(kind, wrapped, detail)
+            ack = await self._start_task(kind, wrapped, detail)
         except BaseException:
             wrapped.close()
             coro.close()
             self._release_motion()
             raise
 
+        def cancelled_before_start(_) -> None:
+            # `moving` never ran, so neither did its finally: the claim is released here.
+            if not entered:
+                coro.close()
+                self._release_motion()
+
+        self._task_handle.add_done_callback(cancelled_before_start)
+        return ack
+
     # --- long-running ops: fire-and-return, tracked via current_task -------------
 
+    def _refuse_if_running(self, kind: str) -> None:
+        running = self._current_task
+        if running is not None:
+            raise RuntimeError(
+                f"{running.kind} (task {running.id}) is still running: wait for it to finish (state.last_task), "
+                f"or end it with cancel_task, before starting {kind}")
+
     async def _start_task(self, kind: str, coro, detail: dict | None = None) -> TaskAck:
+        """Run `coro` as the one current task. One at a time: a second start is
+        refused, not run alongside, since the first would go on with nothing tracking
+        it (stop_deposition and cancel_task end only `_current_task`). Replacing a
+        task takes an explicit cancel_task first."""
+        try:
+            self._refuse_if_running(kind)
+        except RuntimeError:
+            coro.close()
+            raise
         task_id = uuid.uuid4().hex
         started_at = time.time()
         task = CurrentTask(id=task_id, kind=kind, started_at=started_at, detail=detail or {})
@@ -498,25 +586,13 @@ class ExperimentHandler:
                 source=current_source.get() or "experiment.driver",
             )
 
-        async def runner() -> None:
-            cancelled = None
-            try:
-                result = await coro
-                task_result = {"ok": True, **_jsonable(result)}
-            except asyncio.CancelledError as exc:
-                # stop_deposition's, an abort like any other; anything else (the node
-                # shutting down) is recorded and then let through.
-                if self._stop_reason is None:
-                    cancelled = exc
-                reason = self._stop_reason or "the experiment node is shutting down"
-                task_result = {"ok": False, "aborted": True, "error": f"stopped by request: {reason}"}
-            except Exception as exc:
-                log.exception("experiment task %s (%s) failed", kind, task_id)
-                task_result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
-                if isinstance(exc, PldStopped):  # StopFire from the REA GUI or any client
-                    task_result["aborted"] = True
-                    if self._stop_reason is not None:  # ours: stop_deposition's StopFire
-                        task_result["error"] = f"stopped by request: {self._stop_reason}"
+        started = False
+        if self.manager is not None:
+            # The trains this task fires point at its journal step.
+            self.manager.growth.step_id = step_id
+
+        async def finish(task_result: dict) -> None:
+            self._last_task = FinishedTask(task=task, result=task_result, finished_at=time.time())
             self._current_task = None
             self._task_handle = None
             self._stop_reason = None
@@ -531,10 +607,51 @@ class ExperimentHandler:
                     "task_finished", f"{kind}: {'ok' if task_result.get('ok') else task_result.get('error', 'failed')}",
                     {"task_id": task_id, "kind": kind, "result": task_result,
                      "duration_s": time.time() - started_at})
+
+        def stopped() -> dict:
+            reason = self._stop_reason or "the experiment node is shutting down"
+            return {"ok": False, "aborted": True, "error": f"stopped by request: {reason}"}
+
+        async def runner() -> None:
+            nonlocal started
+            started = True
+            cancelled = None
+            try:
+                result = await coro
+                task_result = {"ok": True, **_jsonable(result)}
+            except asyncio.CancelledError as exc:
+                # stop_deposition's, an abort like any other; anything else (the node
+                # shutting down) is recorded and then let through.
+                if self._stop_reason is None:
+                    cancelled = exc
+                task_result = stopped()
+            except Exception as exc:
+                log.exception("experiment task %s (%s) failed", kind, task_id)
+                task_result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+                if isinstance(exc, PldStopped):  # StopFire from the REA GUI or any client
+                    task_result["aborted"] = True
+                    if self._stop_reason is not None:  # ours: stop_deposition's StopFire
+                        task_result["error"] = f"stopped by request: {self._stop_reason}"
+            await finish(task_result)
             if cancelled is not None:
                 raise cancelled
 
+        def cancelled_before_start(_) -> None:
+            # Cancelled before its first step, runner never ran: nothing would clear
+            # the task, and it would refuse every task after it. Cleared here, before
+            # the canceller's wait returns; the journal and the update follow.
+            if not started:
+                coro.close()
+                result = stopped()
+                # last_task with it: no poll sees the task gone and its result not yet in.
+                self._last_task = FinishedTask(task=task, result=result, finished_at=time.time())
+                self._current_task = self._task_handle = self._stop_reason = None
+                done = asyncio.get_running_loop().create_task(finish(result))
+                self._finishing.add(done)  # held until it ends: the loop keeps only weak refs
+                done.add_done_callback(self._finishing.discard)
+
         self._task_handle = asyncio.create_task(runner(), name=f"experiment-task-{kind}")
+        self._task_handle.add_done_callback(cancelled_before_start)
         return TaskAck(task_id=task_id)
 
     #: The tasks that fire the laser, which stop_deposition ends.
@@ -625,14 +742,17 @@ class ExperimentHandler:
             )
 
     async def to_temperature(self, req: ToTemperature) -> TaskAck:
+        self._refuse_if_running("to_temperature")  # first: a busy node is the reason to give
         await self._require_heating_laser(req.temperature)
+        ramp_rate = self.manager.ramp_rate_for(req.ramp_rate)  # refused here, not as a failed task
         return await self._start_task(
-            "to_temperature", self.manager.to_temperature(req.temperature, req.ramp_rate, req.wait),
-            {"temperature": req.temperature, "ramp_rate": req.ramp_rate, "wait": req.wait},
+            "to_temperature", self.manager.to_temperature(req.temperature, ramp_rate, req.wait),
+            {"temperature": req.temperature, "ramp_rate": ramp_rate, "wait": req.wait},
         )
 
     async def cool_down(self, req: CoolDown) -> TaskAck:
-        return await self._start_task("cool_down", self.manager.cool_down(req.ramp_rate), {"ramp_rate": req.ramp_rate})
+        ramp_rate = self.manager.ramp_rate_for(req.ramp_rate)
+        return await self._start_task("cool_down", self.manager.cool_down(ramp_rate), {"ramp_rate": ramp_rate})
 
     async def _chamber_conditions(self) -> dict:
         """The chamber state a deposition is actually running at.
@@ -670,11 +790,16 @@ class ExperimentHandler:
     async def perform_preablation(self, req: PerformPreablation) -> TaskAck:
         material = await self._target_material(req.target_id)
         num_pulse, frequency = await self._preablation_amount(material, req)
+
+        async def preablate() -> None:
+            await self.manager.perform_preablation(
+                req.target_id, num_pulse, frequency, req.is_dryrun, req.move_mask_to_block_position)
+            if not req.is_dryrun:  # the next growth record of this material says so
+                self.manager.note_preablation(material, num_pulse, frequency)
+
         return await self._start_moving_task(
             "perform_preablation",
-            self.manager.perform_preablation(
-                req.target_id, num_pulse, frequency, req.is_dryrun, req.move_mask_to_block_position,
-            ),
+            preablate(),
             {
                 "target_id": req.target_id, "num_pulse": num_pulse,
                 "target_material": material,
@@ -718,7 +843,8 @@ class ExperimentHandler:
     async def perform_deposition(self, req: PerformDeposition) -> TaskAck:
         return await self._start_moving_task(
             "perform_deposition",
-            self.manager.perform_deposition(req.num_pulse, req.laser_repetition_rate, req.target_id, req.is_dryrun),
+            self.manager.perform_deposition(req.num_pulse, req.laser_repetition_rate, req.target_id, req.is_dryrun,
+                                            actor=current_actor.get()),
             {
                 "target_id": req.target_id, "num_pulse": req.num_pulse,
                 "target_material": await self._target_material(req.target_id),
@@ -734,7 +860,7 @@ class ExperimentHandler:
 
     async def anneal(self, req: Anneal) -> TaskAck:
         await self._require_heating_laser()  # every step is a to_temperature
-        steps = [(s.temperature, s.ramp_rate, s.wait_time) for s in req.steps]
+        steps = [(s.temperature, self.manager.ramp_rate_for(s.ramp_rate), s.wait_time) for s in req.steps]
         return await self._start_task("anneal", self.manager.anneal(steps), {"n_steps": len(steps)})
 
     # --- pending-confirmation gates -----------------------------------------------
@@ -914,6 +1040,125 @@ class ExperimentHandler:
             await self.manager.move_mask_to_position(req.position, req.speed_mm_s, req.accel_mm_s_per_ms)
         return Ack()
 
+    async def rheed_on(self, req: RheedOn) -> RheedGunResult:
+        judge = req.judge or self.manager.rheed_gun.settings.filament_judge
+        if self._pending is not None and judge == "person":
+            raise RuntimeError(f"a {self._pending.kind!r} confirmation is open: resolve it first")
+        return await self._rheed_op(self.manager.rheed_on(**req.model_dump()))
+
+    async def rheed_emission_step_up(self, req: Empty) -> RheedGunResult:
+        return await self._rheed_op(self.manager.rheed_step_up())
+
+    async def finish_rheed_on(self, req: FinishRheedOn) -> RheedGunResult:
+        return await self._rheed_op(self.manager.rheed_finish(req.filament_ma))
+
+    async def rheed_standby(self, req: RheedStandby) -> RheedGunResult:
+        return await self._rheed_op(self.manager.rheed_standby(req.filament_ma))
+
+    async def rheed_resume(self, req: Empty) -> RheedGunResult:
+        return await self._rheed_op(self.manager.rheed_resume())
+
+    async def rheed_off(self, req: Empty) -> RheedGunResult:
+        return await self._rheed_op(self.manager.rheed_off())
+
+    async def _rheed_op(self, op) -> RheedGunResult:
+        """Run a gun op, then publish where the emission search stands (`rheed_search`,
+        also on a failure): only a person's search is a pending confirmation."""
+        try:
+            result = RheedGunResult(**_jsonable(await op))
+        finally:
+            search = self.manager.rheed_gun.search_view()
+            if search is not None and search["judge"] == "person":
+                table = emission_table(search["steps"])
+                self._pending = PendingConfirmation(
+                    id=self._pending.id if self._pending is not None
+                    and self._pending.kind == "rheed_emission" else uuid.uuid4().hex,
+                    kind="rheed_emission", requested_at=time.time(),
+                    message=("RHEED emission search: say up for the next 50 mA filament step, or "
+                             f"stop (at this step or an earlier one). {search['saturation']}\n{table}"))
+            elif self._pending is not None and self._pending.kind == "rheed_emission":
+                self._pending = None
+            await self._push()
+        return result
+
+    # --- RHEED integration boxes an agent draws ------------------------------------
+
+    async def _rheed_boxes(self, message: str, bbox_id: int | None = None) -> RheedBoxResult:
+        listing = await self.sources["rheed_integrator"].bboxes()
+        await self._push()  # rheed_boxes in the update channel
+        return RheedBoxResult(
+            message=message, bbox_id=bbox_id,
+            bboxes={i: b.model_dump() for i, b in listing.bboxes.items()},
+            labels={i: box.label for i, box in self._agent_boxes.items()})
+
+    async def _register_box(self, bbox_id: int, box: RheedBoxInfo) -> None:
+        bbox = BBox(x=box.x, y=box.y, width=box.width, height=box.height)
+        await self.sources["rheed_integrator"].register(RegisterBBox(bbox_id=bbox_id, bbox=bbox))
+        if box.stft:
+            await self.sources["rheed_stft"].register(RegisterBBox(bbox_id=bbox_id, bbox=bbox))
+
+    async def add_rheed_box(self, req: AddRheedBox) -> RheedBoxResult:
+        integrator = self.sources.get("rheed_integrator")
+        if integrator is None:
+            raise RuntimeError("no RHEED integrator client: the experiment node runs without the rheed node")
+        _, frame = await self.sources["rheed_camera"].image()
+        height, width = frame.shape[:2]
+        if req.x + req.width > width or req.y + req.height > height:
+            raise ValueError(f"the box ({req.x}, {req.y}, {req.width} x {req.height}) runs past the "
+                             f"RHEED frame, {width} x {height} px")
+        existing = (await integrator.bboxes()).bboxes
+        bbox_id = max([AGENT_BOX_ID_BASE - 1, *existing, *self._agent_boxes]) + 1
+        box = RheedBoxInfo(label=req.label, stft=req.stft, x=req.x, y=req.y,
+                           width=req.width, height=req.height)
+        await self._register_box(bbox_id, box)
+        self._agent_boxes[bbox_id] = box
+        what = (f"RHEED box {bbox_id}{f' ({req.label})' if req.label else ''} at x {req.x}, y {req.y}, "
+                f"{req.width} x {req.height} px{', with STFT' if req.stft else ''}")
+        if self.manager is not None:
+            await self.manager.add_recording_event(
+                "rheed_box_added", what, {"bbox_id": bbox_id, **box.model_dump()})
+        return await self._rheed_boxes(what, bbox_id)
+
+    async def remove_rheed_box(self, req: RemoveRheedBox) -> RheedBoxResult:
+        if req.bbox_id < AGENT_BOX_ID_BASE:
+            raise ValueError(f"box {req.bbox_id} is the operator's (agent boxes are {AGENT_BOX_ID_BASE} "
+                             "and up): ask them to remove it in the Deck")
+        if self.manager is not None and self.manager.recording_name:
+            raise RuntimeError(f"recording {self.manager.recording_name!r}: removing box "
+                               f"{req.bbox_id} now would cut its trace; remove it after end_storage")
+        integrator = self.sources["rheed_integrator"]
+        on_integrator = req.bbox_id in (await integrator.bboxes()).bboxes
+        if not on_integrator and req.bbox_id not in self._agent_boxes:
+            raise KeyError(f"box {req.bbox_id} is not on the integrator")
+        if on_integrator:
+            if self.sources.get("rheed_stft") is not None:
+                await self.sources["rheed_stft"].remove(BBoxId(bbox_id=req.bbox_id))
+            await integrator.remove(BBoxId(bbox_id=req.bbox_id))
+        self._agent_boxes.pop(req.bbox_id, None)
+        return await self._rheed_boxes(f"RHEED box {req.bbox_id} removed", req.bbox_id)
+
+    async def sync_rheed_boxes(self) -> list[int]:
+        """Re-register the agent boxes the integrator no longer has (a rheed node
+        restart drops every box): driven by the node's deps loop. Returns the ids put
+        back; a box whose id now holds other geometry is left to whoever drew it."""
+        integrator = self.sources.get("rheed_integrator")
+        if integrator is None or not self._agent_boxes:
+            return []
+        try:
+            existing = (await integrator.bboxes()).bboxes
+        except Exception:
+            return []  # the rheed node is down: try again next time
+        restored = [i for i in self._agent_boxes if i not in existing]
+        for bbox_id in restored:
+            box = self._agent_boxes[bbox_id]
+            await self._register_box(bbox_id, box)
+            log.warning("RHEED box %d (%s) was gone from the integrator: registered again", bbox_id, box.label)
+            if self.manager is not None:
+                await self.manager.add_recording_event(
+                    "rheed_box_restored", f"RHEED box {bbox_id} registered again (the rheed node "
+                    "had dropped it): its trace has a gap", {"bbox_id": bbox_id, **box.model_dump()})
+        return restored
+
     async def move_rheed_to_position(self, req: MoveTo) -> Ack:
         async with self._moving("move_rheed_to_position"):
             await self.manager.move_rheed_to_position(req.position)
@@ -956,19 +1201,16 @@ class ExperimentHandler:
         await self.manager.set_mfc_control(req.enabled)
         return Ack()
 
-    async def set_pressure(self, req: SetPressure) -> Ack:
+    async def set_pressure_setpoint(self, req: SetPressureSetpoint) -> PressureControlResult:
         if self.pressure_by_hand and self.manager.chamber.driver == "legacy-mi":
-            await self._set_pending(
-                "pressure",
-                f"Set the chamber pressure to {req.pressure:.3g} Torr by hand, then confirm",
-            )
-            return Ack()
-        await self.manager.set_pressure(req.pressure)
-        return Ack()
+            message = f"Set the chamber pressure to {req.pressure:.3g} Torr by hand, then confirm"
+            await self._set_pending("pressure", message)
+            return PressureControlResult(state="unknown", setpoint=req.pressure, message=message)
+        return PressureControlResult(**await self.manager.set_pressure_setpoint(
+            req.pressure, wait=req.wait, tolerance=req.tolerance, wait_timeout_s=req.wait_timeout_s))
 
-    async def set_pressure_control(self, req: SetPressureControl) -> Ack:
-        await self.manager.set_pressure_control(req.on)
-        return Ack()
+    async def set_pressure_control(self, req: SetPressureControl) -> PressureControlResult:
+        return PressureControlResult(**await self.manager.set_pressure_control(req.on))
 
     async def initiate_heating_laser(self, req: Empty) -> Ack:
         await self.manager.initiate_heating_laser()
@@ -984,9 +1226,18 @@ class ExperimentHandler:
             save_frame=req.save_frame, save_ai=req.save_ai, save_log=req.save_log,
             save_integration=req.save_integration, force_rewrite=req.force_rewrite,
             rheed_energy_kev=req.rheed_energy_kev, note=req.note,
-            operator=req.operator or current_actor.get(),
+            operator=req.operator or current_actor.get(), frame_interval_s=req.frame_interval_s,
         )
         return StorageResult(**result)
+
+    async def pause_storage(self, req: Empty) -> StorageResult:
+        return StorageResult(**await self.manager.pause_storage())
+
+    async def resume_storage(self, req: Empty) -> StorageResult:
+        return StorageResult(**await self.manager.resume_storage())
+
+    async def set_storage_frame_interval(self, req: SetStorageFrameInterval) -> StorageResult:
+        return StorageResult(**await self.manager.set_storage_frame_interval(req.interval_s))
 
     async def end_storage(self, req: EndStorage) -> StorageResult:
         result = await self.manager.end_storage(req.is_dryrun)
@@ -1138,6 +1389,65 @@ class ExperimentHandler:
             )
         return self._experiment_info(row)
 
+    # --- growth --------------------------------------------------------------------
+
+    @staticmethod
+    def _growth_info(row, *, layers=(), trains=(), recordings=(), n_trains=None) -> GrowthInfo:
+        g = dict(row)
+        request = _loads(g.get("request"))
+        layer_infos = [GrowthLayerInfo(**{k: v for k, v in l.items() if k in GrowthLayerInfo.model_fields},
+                                       started_at_iso=to_iso(l.get("started_at"))) for l in layers]
+        return GrowthInfo(
+            **{k: v for k, v in g.items() if k in GrowthInfo.model_fields
+               and k not in ("request", "is_dryrun", "no_sample", "layers", "trains", "recordings")
+               and v is not None},
+            request=request if isinstance(request, dict) else {"ops": request or []},
+            is_dryrun=bool(g.get("is_dryrun")), no_sample=bool(g.get("no_sample")),
+            started_at_iso=to_iso(g.get("started_at")), ended_at_iso=to_iso(g.get("ended_at")),
+            total_pulses=sum(l.num_pulse for l in layer_infos),
+            recordings=[r if isinstance(r, str) else r["record_name"] for r in recordings],
+            layers=layer_infos,
+            n_trains=len(trains) if n_trains is None else n_trains,
+            trains=[GrowthTrainInfo(**{k: (bool(v) if k == "ok" else v) for k, v in t.items()
+                                       if k in GrowthTrainInfo.model_fields and v is not None})
+                    for t in trains],
+        )
+
+    async def _full_growth(self, growth_id: int) -> GrowthInfo:
+        g = await self.growth_db.get_growth(growth_id)
+        if g is None:
+            raise ValueError(f"no growth with id {growth_id}")
+        return self._growth_info(g, layers=g["layers"], trains=g["trains"], recordings=g["recordings"])
+
+    async def list_growths(self, req: ListGrowths) -> GrowthList:
+        filters = {"sample_id": req.sample_id, "substrate_id": req.substrate_id,
+                   "project_id": req.project_id, "kind": req.kind, "run_id": req.run_id,
+                   "outcome": req.outcome}
+        rows = await self.growth_db.list_rows("growth", **self._query(req, **filters))
+        more = await self.growth_db.growth_summaries([r["growth_id"] for r in rows])
+        return GrowthList(
+            growths=[self._growth_info(r, layers=more[r["growth_id"]]["layers"],
+                                       recordings=more[r["growth_id"]]["recordings"],
+                                       n_trains=more[r["growth_id"]]["n_trains"]) for r in rows],
+            page=await self._page("growth", req, **filters),
+        )
+
+    async def get_growth(self, req: GrowthId) -> GrowthInfo:
+        return await self._full_growth(req.growth_id)
+
+    async def update_growth(self, req: UpdateGrowth) -> GrowthInfo:
+        await self._fetch("growth", req.growth_id)
+        fields = self._set_fields(req, "project_id", "notes", "pyrometer_emissivity")
+        await self.growth_db.update_row("growth", req.growth_id, **fields)
+        return await self._full_growth(req.growth_id)
+
+    async def retire_growth(self, req: RetireGrowth) -> GrowthInfo:
+        row = await self._retire("growth", req.growth_id, req.retire)
+        substrate = self.manager.current_substrate if self.manager else None
+        if substrate is not None and substrate.db_id == _column(row, "substrate_id"):
+            substrate.restore_progress(await self.growth_db.get_used_pixel_indices(substrate.db_id))
+        return await self._full_growth(req.growth_id)
+
     # --- record --------------------------------------------------------------------
 
     @staticmethod
@@ -1208,6 +1518,7 @@ class ExperimentHandler:
                     seq=l["seq"], material=l["material"], num_pulse=l["num_pulse"],
                     step_id=l["step_id"], started_at=l["started_at"],
                     started_at_iso=to_iso(l["started_at"]), is_dryrun=l["is_dryrun"],
+                    growth_id=l.get("growth_id"), layer_id=l.get("layer_id"), layer_seq=l.get("layer_seq"),
                 )
                 for l in layers
             ],
@@ -1247,11 +1558,22 @@ class ExperimentHandler:
         )
 
     async def add_measurement(self, req: AddMeasurement) -> MeasurementId:
+        growth_id, layer_id = req.growth_id, req.layer_id
+        if layer_id is not None and growth_id is None:
+            layer = await self.growth_db.get_layer(layer_id)
+            if layer is None:
+                raise ValueError(f"no growth layer with id {layer_id}")
+            growth_id = layer["growth_id"]
+        if growth_id is None:
+            # A measurement of a sample measures the film its latest growth left.
+            latest = await self.growth_db.latest_growth_for_sample(req.sample_id)
+            growth_id = latest["growth_id"] if latest else None
         measurement_id = await self.growth_db.add_measurement(
             req.sample_id, req.kind, value=req.value,
             detail=json.dumps(req.detail) if req.detail else None,
             series=_dump_series(req.series),
             source=req.source, step_id=req.step_id, record_id=req.record_id,
+            growth_id=growth_id, layer_id=layer_id,
         )
         return MeasurementId(measurement_id=measurement_id)
 
@@ -1266,6 +1588,7 @@ class ExperimentHandler:
                 kind=row["kind"], value=_column(row, "value"),
                 detail=_loads(_column(row, "detail")), source=_column(row, "source"),
                 series=series if include_series else [], n_series=len(series),
+                growth_id=_column(row, "growth_id"), layer_id=_column(row, "layer_id"),
                 files=[self._file_info(f) for f in files[row["measurement_id"]]],
                 created_at=to_epoch(at), created_at_iso=to_iso(at),
                 state=_column(row, "state") or "active",
@@ -1438,12 +1761,14 @@ class ExperimentHandler:
 
     # --- gated: laser pulse energy --------------------------------------------------------
 
-    async def begin_set_laser_power(self, req: BeginSetLaserPower) -> Ack:
+    async def begin_set_laser_power(self, req: BeginSetLaserPower) -> LaserPowerSet:
         async with self._moving("begin_set_laser_power"):
             already_satisfied, _ = await self.manager.begin_set_laser_power(req.laser_power, req.force)
         if not already_satisfied:
-            await self._set_pending("laser_power", f"Set the laser pulse energy to {req.laser_power:.1f} mJ and read the energy meter at the exit port")
-        return Ack()
+            what = f"Set the laser pulse energy to {req.laser_power:.1f} mJ and read the energy meter at the exit port"
+            await self._set_pending("laser_power", what)
+            return LaserPowerSet(message=f"waiting for the meter: {what}", pending=True)
+        return LaserPowerSet(message=self.manager.laser_power_note)
 
     async def set_laser_energy(self, req: SetLaserEnergy) -> LaserSettings:
         async with self._moving("set_laser_energy"):
@@ -1468,15 +1793,22 @@ class ExperimentHandler:
             "laser_test",
             f"Daily laser test: the excimer is at {LASER_TEST_KV:g} kV (HV mode) on Clear, shutter "
             f"closed. Say yes and Lumi fires {LASER_TEST_PULSES} pulses at {LASER_TEST_RATE_HZ:g} Hz, "
-            "or fire the laser yourself; then enter the energy meter's average")
+            "or fire the laser yourself; then enter the energy meter's average. Read the laser's "
+            "own energy display while it fires too: it is asked for if the laser does not report "
+            "a measured energy")
         return Ack()
 
     async def fire_laser_test(self, req: Empty) -> TaskAck:
         self._require_pending("laser_test")
+        # Refused here, not in the task: an excimer that is off fails the call itself.
+        await self.manager.require_excimer_on("fire_laser_test")
         return await self._start_moving_task("fire_laser_test", self.manager.fire_laser_test(), {})
 
     async def confirm_laser_test(self, req: ConfirmLaserTest) -> LaserTest:
         self._require_pending("laser_test")
+        if self._current_task is not None and self._current_task.kind == "fire_laser_test":
+            raise RuntimeError("the test train is still firing: confirm once fire_laser_test has finished "
+                               "(state.last_task), with the meter's average over the whole train")
         row = await self.manager.confirm_laser_test(req.meter_mj, req.source_mj, actor=current_actor.get())
         await self._clear_pending()
         return LaserTest(**row, today=True)
@@ -1559,6 +1891,9 @@ class ExperimentHandler:
             raise PermissionError(
                 f"{req.name!r} version {req.version} is not approved: a person reviews it once "
                 "(approve_sequence, in the Deck) before it runs")
+        if seqlib.expected_materials(json.loads(row["steps_json"])):
+            seqlib.check_materials(json.loads(row["steps_json"]), await m.target_names())
+        seqlib.check_ramps(json.loads(row["steps_json"]), *m.ramp_limit())
         if seqlib.METER_ENERGY in row["steps_json"] and await m.todays_laser_test() is None:
             raise RuntimeError("no laser test today: run the daily test (begin_laser_test) first; "
                                "this sequence sets the energy at the meter")
@@ -1566,8 +1901,14 @@ class ExperimentHandler:
         if not req.no_sample and (substrate is None or substrate.db_id is None):
             raise RuntimeError("no substrate loaded: register_substrate or resume_substrate first, so "
                                "the layers it grows have a sample (no_sample=true for a rehearsal)")
+        if not req.no_sample and req.record is not None:
+            # Its recording names the project, and starting it would make that the
+            # project anyway (start_storage): the growth records need it from step 1.
+            if m.project_name != req.record.project_name or m.project_id is None:
+                await m.register_project(req.record.project_name)
         if not req.no_sample and m.project_id is None:
-            raise RuntimeError("no project: register_project first, so the run's growth records have one "
+            raise RuntimeError("no project: register_project first, or run it with record (its "
+                               "project_name), so the run's growth records have one "
                                "(no_sample=true for a rehearsal)")
         run = SequenceRun(
             run_id=uuid.uuid4().hex, name=row["name"], version=row["version"],
@@ -1599,14 +1940,39 @@ class ExperimentHandler:
                "run_id": run.run_id}
         storage: dict = {}
         paused_at: dict | None = None
+        growth = m.growth
+        #: The chamber as each fire step started, by step: the start of its train.
+        fire_before: dict[int, dict] = {}
 
         async def journal(kind: str, params: dict, *, ok: bool = True, result: dict | None = None,
-                          error: str | None = None) -> None:
+                          error: str | None = None, started_at: float | None = None) -> int | None:
             if self.journal is None:
-                return
+                return None
             step_id = await self.journal.begin(kind, params=params, actor=current_actor.get(),
-                                               source="experiment.driver")
+                                               source="experiment.driver", started_at=started_at)
             await self.journal.end(step_id, ok=ok, result=result or {}, error=error)
+            return step_id
+
+        async def record_fire(step: int, did: dict, ok: bool) -> None:
+            """A fire step (or the part of one before a pause) ended: its train."""
+            fired = int(did.get("pulses_fired") or 0)
+            target = did.get("target")
+            if did.get("deposition"):
+                kind = "deposition"
+            elif fired > 0 and target not in (None, "", "Clear"):
+                kind = "preablation"
+            else:
+                return
+            spec = tracker.steps[step - 1] if 1 <= step <= len(tracker.steps) else {}
+            meter = tracker.meter_mj
+            layer_id = await growth.sequence_fire(
+                kind=kind, target_id=target, material=await self._target_material(target),
+                requested=(spec.get("fire_laser") or {}).get("pulses"), fired=fired,
+                rate_hz=did.get("rate_hz") or 0.0, started_at=tracker.fire_started.get(step),
+                before=fire_before.pop(step, {}), meter_mj=meter,
+                source_mj=meter / ratio if meter is not None and ratio else None, ok=ok)
+            if layer_id is not None and kind == "deposition" and tracker.layer is not None:
+                tracker.layer["layer_id"] = layer_id
 
         async def where() -> dict:
             s = await m.chamber.state()
@@ -1617,19 +1983,27 @@ class ExperimentHandler:
             if layer is None or run.no_sample:
                 return
             layer["target_material"] = await self._target_material(layer["target_id"])
+            layer_id = layer.get("layer_id")
+            stored = await self.growth_db.get_layer(layer_id) if layer_id is not None else None
             experiment_id = await m.record_sequence_layer(
                 layer, sequence=ref, temperature=layer.get("temperature"), pressure=layer.get("pressure"),
-                ratio=ratio, storage_name=storage.get("storage_name"), record_uuid=storage.get("record_uuid"))
-            await journal("sequence_layer", {
+                ratio=ratio, storage_name=storage.get("storage_name"), record_uuid=storage.get("record_uuid"),
+                layer_id=layer_id)
+            links = {"growth_id": stored["growth_id"], "layer_seq": stored["seq"]} if stored else {}
+            step_id = await journal("sequence_layer", {
                 **{k: ref[k] for k in ("run_id", "content_hash")}, "sequence": ref["name"],
                 "version": ref["version"], "target_id": layer["target_id"],
                 "target_material": layer["target_material"], "num_pulse": layer["num_pulse"],
                 "laser_repetition_rate": layer["laser_repetition_rate"], "meter_mj": layer.get("meter_mj"),
-                "is_dryrun": False}, result={"experiment_id": experiment_id})
+                "is_dryrun": False, **links}, result={"experiment_id": experiment_id, **links},
+                # When its first fire started, not now: the sample's layer list is in this order.
+                started_at=layer.get("started_at"))
+            if layer_id is not None and step_id is not None:
+                await self.growth_db.set_layer_step(layer_id, step_id)
             run.layers.append(SequenceLayer(
                 target_id=layer["target_id"], target_material=layer["target_material"],
                 num_pulse=layer["num_pulse"], laser_repetition_rate=layer["laser_repetition_rate"],
-                meter_mj=layer.get("meter_mj"), experiment_id=experiment_id))
+                meter_mj=layer.get("meter_mj"), experiment_id=experiment_id, **links))
             await self._push()
 
         async def on_status(status) -> None:
@@ -1659,7 +2033,13 @@ class ExperimentHandler:
             # (loop 1/2) done: ..." or "... FAILED: ..." as it ends; and "pause asked by",
             # "paused before ...", "resumed by", "sequence finished: ...".
             nonlocal journaled
-            if _SEQUENCE_STEP_STARTED.match(event.message):
+            started = _SEQUENCE_STEP_STARTED.match(event.message)
+            if started:
+                step = int(event.detail.get("step") or started["step"])
+                spec = tracker.steps[step - 1] if 1 <= step <= len(tracker.steps) else {}
+                if "fire_laser" in spec:
+                    fire_before[step] = await growth.conditions()
+                await close_layer(tracker.started(step, time.time()))
                 return
             ended = _SEQUENCE_STEP_ENDED.match(event.message)
             params = {"run_id": run.run_id, "sequence": run.name, "version": run.version,
@@ -1668,6 +2048,7 @@ class ExperimentHandler:
                 # A waited fire paused mid-train (REA): this part's pulses; the step's
                 # final event carries the rest.
                 did, closed = tracker.ended(params["step"], True, event.message, dict(event.detail))
+                await record_fire(params["step"], did, True)
                 await close_layer(closed)
                 params.update(did)
             if ended is None:
@@ -1676,6 +2057,7 @@ class ExperimentHandler:
                 failed = event.detail.get("ok", "").lower() == "false" if "ok" in event.detail \
                     else ended["outcome"] == "FAILED"
                 did, closed = tracker.ended(params["step"], not failed, event.message, dict(event.detail))
+                await record_fire(params["step"], did, not failed)
                 await close_layer(closed)
                 if did.get("deposition") and tracker.layer is not None and tracker.layer.get("new"):
                     t = await m.get_current_temperature()
@@ -1692,6 +2074,9 @@ class ExperimentHandler:
             await journal("sequence_step" if ended else "sequence_event", params, ok=not failed,
                           result={"message": event.message}, error=event.message if failed else None)
 
+        # A sequence is a growth of its own: end the open one before the recording
+        # starts, which would otherwise join it (recordings do not end a growth).
+        await growth.close("a sequence started")
         if record is not None:
             started = await m.start_storage(
                 record.project_name, save_frame=record.save_frame, save_ai=record.save_ai,
@@ -1702,6 +2087,11 @@ class ExperimentHandler:
             storage.update(storage_name=started["storage_name"], record_uuid=started["record_uuid"])
             run.recording_name = started["storage_name"]
             await self._push()
+        run.growth_id = await growth.begin_sequence(
+            {**ref, "sequence_id": row.get("sequence_id")}, no_sample=run.no_sample,
+            actor=current_actor.get(),
+            request={"op": "run_sequence", **{k: ref[k] for k in ("name", "version", "content_hash")},
+                     "no_sample": run.no_sample, "record": record.model_dump() if record else None})
         try:
             result = await m.run_sequence(row, on_status, on_event)
             await close_layer(tracker.finish())
@@ -1723,6 +2113,8 @@ class ExperimentHandler:
                 await close_layer(tracker.finish())
             except Exception:
                 log.exception("sequence %s: could not record its last layer", run.name)
+            outcome = {"finished": "ok", "cancelled": "cancelled"}.get(run.state, "failed")
+            await growth.end_sequence(outcome, run.message or run.state)
             if record is not None:
                 try:
                     await m.end_storage()
@@ -1886,5 +2278,9 @@ class ExperimentHandler:
     async def confirm(self, req: ConfirmProceed) -> Ack:
         if self._pending is None or self._pending.id != req.confirmation_id:
             raise ValueError("no matching pending confirmation")
+        if self._pending.kind == "rheed_emission":
+            # Dismissing would leave the gun on with the search open: it ends by a choice.
+            raise ValueError("the rheed_emission search ends with finish_rheed_on (stop at a step) "
+                             "or rheed_off (abort), not confirm")
         await self._clear_pending()
         return Ack()
