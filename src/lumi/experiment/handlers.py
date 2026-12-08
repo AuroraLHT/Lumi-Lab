@@ -78,6 +78,7 @@ from lumi.contracts.payloads.experiment import (
     AttachMeasurementFile,
     AutoAlignMaskCenter,
     BeginSetLaserPower,
+    LaserPowerSet,
     CenterMaskPos,
     CheckLogging,
     ConfirmCenterMask,
@@ -1391,7 +1392,7 @@ class ExperimentHandler:
     # --- growth --------------------------------------------------------------------
 
     @staticmethod
-    def _growth_info(row, *, layers=(), trains=(), recordings=()) -> GrowthInfo:
+    def _growth_info(row, *, layers=(), trains=(), recordings=(), n_trains=None) -> GrowthInfo:
         g = dict(row)
         request = _loads(g.get("request"))
         layer_infos = [GrowthLayerInfo(**{k: v for k, v in l.items() if k in GrowthLayerInfo.model_fields},
@@ -1406,6 +1407,7 @@ class ExperimentHandler:
             total_pulses=sum(l.num_pulse for l in layer_infos),
             recordings=[r if isinstance(r, str) else r["record_name"] for r in recordings],
             layers=layer_infos,
+            n_trains=len(trains) if n_trains is None else n_trains,
             trains=[GrowthTrainInfo(**{k: (bool(v) if k == "ok" else v) for k, v in t.items()
                                        if k in GrowthTrainInfo.model_fields and v is not None})
                     for t in trains],
@@ -1425,7 +1427,8 @@ class ExperimentHandler:
         more = await self.growth_db.growth_summaries([r["growth_id"] for r in rows])
         return GrowthList(
             growths=[self._growth_info(r, layers=more[r["growth_id"]]["layers"],
-                                       recordings=more[r["growth_id"]]["recordings"]) for r in rows],
+                                       recordings=more[r["growth_id"]]["recordings"],
+                                       n_trains=more[r["growth_id"]]["n_trains"]) for r in rows],
             page=await self._page("growth", req, **filters),
         )
 
@@ -1758,12 +1761,14 @@ class ExperimentHandler:
 
     # --- gated: laser pulse energy --------------------------------------------------------
 
-    async def begin_set_laser_power(self, req: BeginSetLaserPower) -> Ack:
+    async def begin_set_laser_power(self, req: BeginSetLaserPower) -> LaserPowerSet:
         async with self._moving("begin_set_laser_power"):
             already_satisfied, _ = await self.manager.begin_set_laser_power(req.laser_power, req.force)
         if not already_satisfied:
-            await self._set_pending("laser_power", f"Set the laser pulse energy to {req.laser_power:.1f} mJ and read the energy meter at the exit port")
-        return Ack()
+            what = f"Set the laser pulse energy to {req.laser_power:.1f} mJ and read the energy meter at the exit port"
+            await self._set_pending("laser_power", what)
+            return LaserPowerSet(message=f"waiting for the meter: {what}", pending=True)
+        return LaserPowerSet(message=self.manager.laser_power_note)
 
     async def set_laser_energy(self, req: SetLaserEnergy) -> LaserSettings:
         async with self._moving("set_laser_energy"):

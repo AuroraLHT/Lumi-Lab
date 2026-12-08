@@ -13326,6 +13326,12 @@
                       "default": null,
                       "title": "Message"
                     },
+                    "n_trains": {
+                      "default": 0,
+                      "description": "Laser trains in it, pre-ablations included",
+                      "title": "N Trains",
+                      "type": "integer"
+                    },
                     "no_sample": {
                       "default": false,
                       "description": "A rehearsal with no sample loaded",
@@ -13521,7 +13527,7 @@
                       "type": "integer"
                     },
                     "trains": {
-                      "description": "get_growth only",
+                      "description": "get_growth only: list_growths leaves it empty (see n_trains)",
                       "items": {
                         "$ref": "#/$defs/GrowthTrainInfo"
                       },
@@ -13968,7 +13974,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "The journal step of the op that fired it",
+                      "description": "The journal step of the op that fired it; None for a sequence's trains (the run fired them: see the growth's run_id, and each layer's sequence_layer step)",
                       "title": "Step Id"
                     },
                     "target_id": {
@@ -14521,7 +14527,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "The journal step of the op that fired it",
+                      "description": "The journal step of the op that fired it; None for a sequence's trains (the run fired them: see the growth's run_id, and each layer's sequence_layer step)",
                       "title": "Step Id"
                     },
                     "target_id": {
@@ -14696,6 +14702,12 @@
                   ],
                   "default": null,
                   "title": "Message"
+                },
+                "n_trains": {
+                  "default": 0,
+                  "description": "Laser trains in it, pre-ablations included",
+                  "title": "N Trains",
+                  "type": "integer"
                 },
                 "no_sample": {
                   "default": false,
@@ -14892,7 +14904,7 @@
                   "type": "integer"
                 },
                 "trains": {
-                  "description": "get_growth only",
+                  "description": "get_growth only: list_growths leaves it empty (see n_trains)",
                   "items": {
                     "$ref": "#/$defs/GrowthTrainInfo"
                   },
@@ -15398,7 +15410,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "The journal step of the op that fired it",
+                      "description": "The journal step of the op that fired it; None for a sequence's trains (the run fired them: see the growth's run_id, and each layer's sequence_layer step)",
                       "title": "Step Id"
                     },
                     "target_id": {
@@ -15573,6 +15585,12 @@
                   ],
                   "default": null,
                   "title": "Message"
+                },
+                "n_trains": {
+                  "default": 0,
+                  "description": "Laser trains in it, pre-ablations included",
+                  "title": "N Trains",
+                  "type": "integer"
                 },
                 "no_sample": {
                   "default": false,
@@ -15769,7 +15787,7 @@
                   "type": "integer"
                 },
                 "trains": {
-                  "description": "get_growth only",
+                  "description": "get_growth only: list_growths leaves it empty (see n_trains)",
                   "items": {
                     "$ref": "#/$defs/GrowthTrainInfo"
                   },
@@ -16241,7 +16259,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "The journal step of the op that fired it",
+                      "description": "The journal step of the op that fired it; None for a sequence's trains (the run fired them: see the growth's run_id, and each layer's sequence_layer step)",
                       "title": "Step Id"
                     },
                     "target_id": {
@@ -16416,6 +16434,12 @@
                   ],
                   "default": null,
                   "title": "Message"
+                },
+                "n_trains": {
+                  "default": 0,
+                  "description": "Laser trains in it, pre-ablations included",
+                  "title": "N Trains",
+                  "type": "integer"
                 },
                 "no_sample": {
                   "default": false,
@@ -16612,7 +16636,7 @@
                   "type": "integer"
                 },
                 "trains": {
-                  "description": "get_growth only",
+                  "description": "get_growth only: list_growths leaves it empty (see n_trains)",
                   "items": {
                     "$ref": "#/$defs/GrowthTrainInfo"
                   },
@@ -23505,6 +23529,7 @@
             "request": {
               "properties": {
                 "experiment_uuid": {
+                  "description": "A new unique id for this row; left out, the driver makes one",
                   "title": "Experiment Uuid",
                   "type": "string"
                 },
@@ -23586,7 +23611,6 @@
               "required": [
                 "substrate_id",
                 "project_id",
-                "experiment_uuid",
                 "temperature",
                 "pressure",
                 "laser_power",
@@ -24058,15 +24082,27 @@
             },
             "request_codec": "json",
             "response": {
-              "description": "A bare success acknowledgement.",
+              "description": "What begin_set_laser_power did.",
               "properties": {
+                "message": {
+                  "default": "",
+                  "description": "Set (excimer energy and the test it came from), skipped (already set from today's test), or waiting for the meter",
+                  "title": "Message",
+                  "type": "string"
+                },
                 "ok": {
                   "default": true,
                   "title": "Ok",
                   "type": "boolean"
+                },
+                "pending": {
+                  "default": false,
+                  "description": "A `laser_power` confirmation is open (legacy MI mode)",
+                  "title": "Pending",
+                  "type": "boolean"
                 }
               },
-              "title": "Ack",
+              "title": "LaserPowerSet",
               "type": "object"
             },
             "response_codec": "json"
@@ -26542,6 +26578,7 @@
                         }
                       ],
                       "default": null,
+                      "description": "When its step started: the perform_deposition task (before the shutter and fire), or a sequence layer's first fire. The growth layer's started_at is always the first fire",
                       "title": "Started At"
                     },
                     "started_at_iso": {

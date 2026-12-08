@@ -76,6 +76,7 @@ async def test_a_bilayer_from_two_depositions_is_one_growth_with_two_layers(fake
     assert g.recordings == [handler.manager.recording_name] and g.sample_id is not None
     assert g.layers[0].temperature == 300.0 and g.layers[0].pressure is not None
     assert [op["target_id"] for op in g.request["ops"]] == ["A", "A", "B"]
+    assert (g.n_trains, g.trains) == (3, [])  # a listing counts the trains; get_growth lists them
 
     full = await handler.get_growth(GrowthId(growth_id=g.growth_id))
     assert [(t.kind, t.material, t.pulses_fired, t.sample_angle) for t in full.trains] == [
@@ -93,6 +94,7 @@ async def test_a_bilayer_from_two_depositions_is_one_growth_with_two_layers(fake
     await handler.finish_substrate(Empty())
     [g] = await growths(handler)
     assert g.outcome == "ok" and g.ended_at is not None
+    assert g.message == "finish_substrate"  # DRY-FULL-04: it read "the sample changed"
 
 
 async def test_a_recording_per_layer_is_still_one_growth_per_sample(fake, monkeypatch):
@@ -134,6 +136,22 @@ async def test_a_held_preablation_is_the_first_train_of_the_next_growth_on_it(fa
     assert [(t.kind, t.material, t.pulses_fired, t.layer_id is None) for t in full.trains] == [
         ("deposition", "STO", 30, False), ("preablation", "SRO", 50, True), ("deposition", "SRO", 100, False)]
     assert [l.material for l in full.layers] == ["STO", "SRO"]
+
+
+async def test_a_growth_starts_with_the_preablation_it_took_in(fake):
+    # DRY-FULL-04: the held pre-ablation fired before the growth opened, so it read as
+    # starting before its own growth.
+    handler, client = fake
+    await load_single(handler, client)
+    await handler.perform_preablation(PerformPreablation(target_id="A", num_pulse=50, frequency=10.0))
+    assert (await wait_task(handler))["ok"]
+    await asyncio.sleep(0.05)
+    await deposit(handler, "A", 100)
+    [g] = await growths(handler)
+    full = await handler.get_growth(GrowthId(growth_id=g.growth_id))
+    assert full.trains[0].kind == "preablation"
+    assert full.started_at == full.trains[0].started_at <= full.trains[1].started_at
+    assert full.n_trains == 2
 
 
 async def test_a_dry_run_is_a_growth_of_its_own_and_leaves_the_open_one(fake):

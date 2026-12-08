@@ -381,10 +381,10 @@ class GrowthRecorder:
     async def recording_stopped(self) -> None:
         """A recording stopped: the growth goes on; the next recording joins it."""
 
-    async def sample_changed(self) -> None:
+    async def sample_changed(self, reason: str = "the sample changed") -> None:
         async with self._lock:
             if self.open is not None and self.open.kind != "sequence":
-                await self._close("the sample changed")
+                await self._close(reason)
 
     # --- the experiment row, written beside the growth until the Deck moves over ---
 

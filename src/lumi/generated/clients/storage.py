@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: 19995c326c2598f1
+# contract_hash: 3ee8a37ff8d46564
 
 """Generated clients for the storage node."""
 
@@ -60,7 +60,7 @@ class StorageStorageClient(CapabilityClient):
         return await self.call("resume_recording")  # type: ignore[return-value]
 
     async def set_frame_interval(self, req: FrameInterval) -> StorageStatus:
-        """Time-lapse: keep one camera frame (and detection pattern) every interval_s seconds, e.g. 600 during a long wait; 0 = every frame again (up to 5 fps). Integrations, detections' boxes, the log and events keep their full rate. A frame_interval event marks each change."""
+        """Time-lapse: keep one camera frame (and detection pattern) every interval_s seconds, e.g. 600 during a long wait; 0 = every frame again (up to 5 fps, storage's limit, not the camera's rate). Kept through pause/resume. Integrations, detections' boxes, the log and events keep their full rate. A frame_interval event marks each change."""
         return await self.call("set_frame_interval", req)  # type: ignore[return-value]
 
     async def get_state(self) -> StorageState:  # type: ignore[override]

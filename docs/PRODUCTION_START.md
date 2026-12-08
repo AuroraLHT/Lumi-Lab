@@ -17,7 +17,7 @@ publishes into.
 1. **The same code on both machines.** The RHEED gun, agent boxes and pld target
    names are on `rheed-ops` (PR #38, on top of #36 and #37), not yet on `main`.
    Merge them, or check out the same commit on both machines. Both launchers
-   print the contract hash; the two must match (now `19995c326c2598f1`).
+   print the contract hash; the two must match (now `3ee8a37ff8d46564`).
 2. **The Deck built for the same contract.** The browser client is generated
    from the contract. A mismatch gives wrong or refused ops at runtime, not a
    startup error.
@@ -38,6 +38,10 @@ publishes into.
        alone, and `bypass_band_state` is empty. Lumi's pressure wait then ends on
        the reading alone, as before. With 7b06047 setpoints above 1e-1 Torr are
        refused.
+     - Before 503630a a close-band setpoint on a 2.14-ca board with no close end
+       set (MK) fails the turn: MFC1 to 0 and pressure control off. From 503630a it
+       is a warning ("valve not turned to close: no close end set (MK)") and
+       control stays on. The lab board has its close end at -18209.
    - Its `target_names` section must list what is really in slots A–F. Lumi
      names every layer from it, and PLDconfig.ini is no longer read.
    - Its `[rheed]` caps (filament 2200 mA, HV 28 kV) take effect at its next

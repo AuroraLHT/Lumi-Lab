@@ -61,7 +61,8 @@ STORAGE = Capability(
            doc="Keep everything again after pause_recording (recording_resumed event)."),
         Op("set_frame_interval", FrameInterval, StorageStatus,
            doc="Time-lapse: keep one camera frame (and detection pattern) every interval_s "
-               "seconds, e.g. 600 during a long wait; 0 = every frame again (up to 5 fps). "
+               "seconds, e.g. 600 during a long wait; 0 = every frame again (up to 5 fps, "
+               "storage's limit, not the camera's rate). Kept through pause/resume. "
                "Integrations, detections' boxes, the log and events keep their full rate. A "
                "frame_interval event marks each change."),
     ),

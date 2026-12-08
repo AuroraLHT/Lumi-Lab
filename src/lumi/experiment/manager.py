@@ -359,6 +359,8 @@ class BaseExperimentManager:
         self.record_uuid: str | None = None
         # After a failed event send, when to try storage again (see add_recording_event).
         self._storage_quiet_until = -math.inf
+        #: What the last begin_set_laser_power did, for its reply.
+        self.laser_power_note = ""
         # Stashed between begin_set_laser_power() and confirm_laser_power().
         self._pending_laser_power: float | None = None
         #: The excimer energy and meter/source ratio begin_set_laser_power set the
@@ -497,11 +499,11 @@ class BaseExperimentManager:
 
     async def finish_substrate(self) -> None:
         await self._finish_position()
-        await self.growth.sample_changed()
+        await self.growth.sample_changed("finish_substrate")
 
     async def finish_current_pixel(self) -> None:
         await self._finish_position()
-        await self.growth.sample_changed()
+        await self.growth.sample_changed("finish_current_pixel")
 
     async def _finish_position(self) -> None:
         """Retire the current position and mark its sample grown.
@@ -933,16 +935,30 @@ class BaseExperimentManager:
                 "bypass_band": gas.bypass_band, "bypass_band_state": gas.bypass_band_state,
                 "reading": reading, "message": message}
 
+    async def _pressure_off_reason(self, since: float) -> str:
+        """Why pld-service switched pressure control off (a failed bypass turn, an
+        interlock): its latest interlock event since `since`, "" if none or unreadable
+        (DRY-FULL-04: the reason was only in recent_events)."""
+        try:
+            events = await self.chamber.recent_events(limit=50)
+        except Exception:
+            return ""
+        hits = [e for e in events if e.kind == "interlock" and e.time >= since - 1.0]
+        return hits[-1].message if hits else ""
+
     async def _wait_for_pressure(self, torr: float, tolerance: float, timeout_s: float,
                                  message: str) -> dict:
         deadline = time.monotonic() + timeout_s
+        started = time.time()
         stuck_since = None  # when "valve not turned" was first seen in a row
         while True:
             result = await self._pressure_result(message)
             state, setpoint, reading = result["state"], result["setpoint"], result["reading"]
             if state in ("off", "armed"):
+                why = await self._pressure_off_reason(started)
                 raise RuntimeError(f"pressure control stopped ({state}) before reaching "
-                                   f"{torr:.3g} Torr: the reading is {reading}")
+                                   f"{torr:.3g} Torr: the reading is {reading}"
+                                   + (f"; pld-service: {why}" if why else ""))
             if setpoint is None or not math.isclose(setpoint, torr, rel_tol=1e-6):
                 raise RuntimeError(f"the setpoint changed to {setpoint} while waiting for {torr:.3g} Torr")
             # With the bypass valve turned by band, the pressure first holds the lower
@@ -1564,6 +1580,8 @@ class BaseExperimentManager:
         if self.chamber.driver == "pld":
             return await self._set_laser_power_from_test(laser_power, force)
         if not force and self._laser_power_set == laser_power:
+            self.laser_power_note = (f"skipped: {laser_power:.1f} mJ was already confirmed "
+                                     f"(meter read {self._laser_power_real}); force=true asks again")
             return True, self._laser_power_real
 
         await self.chamber.sample_shutter(False)
@@ -1602,6 +1620,9 @@ class BaseExperimentManager:
                 f"excimer at {LASER_TEST_KV:g} kV into the meter), then set the energy")
         ratio = test["ratio"]
         if not force and self._laser_power_set == laser_power and self._laser_meter_ratio == ratio:
+            self.laser_power_note = (f"skipped: {laser_power:.1f} mJ at the meter is already set "
+                                     f"(excimer {self._laser_source_energy or float('nan'):.1f} mJ, ratio {ratio:.3f} from "
+                                     f"laser test {test['test_id']}); force=true sets it again")
             return True, None
         source = laser_power / ratio
         await self.set_laser_energy(source)
@@ -1610,6 +1631,7 @@ class BaseExperimentManager:
         message = (f"{laser_power:.1f} mJ at the meter: excimer energy mode at {source:.1f} mJ "
                    f"(ratio {ratio:.3f} from laser test {test['test_id']})")
         log.info("laser energy: %s", message)
+        self.laser_power_note = f"set: {message}"
         await self.add_recording_event("laser_energy", message, {
             "meter_mj": laser_power, "source_mj": source, "ratio": ratio, "test_id": test["test_id"]})
         return True, None

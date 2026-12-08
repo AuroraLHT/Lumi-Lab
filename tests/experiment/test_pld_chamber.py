@@ -88,6 +88,8 @@ class FakePldClient:
         self.release = asyncio.Event()
         #: pld-service's [target_names], slot -> material.
         self.target_names = {"A": "SRO"}
+        #: pld-service's recent_events.
+        self.events: list = []
 
     async def get_settings(self):
         from lumi.contracts.payloads.pld import PldSetting, PldSettings
@@ -100,6 +102,10 @@ class FakePldClient:
         if self.raise_remote:
             raise RemoteError("chamber.pld", op, "RuntimeError", self.raise_remote)
         self.calls.append((op, req.model_dump() if req is not None and not isinstance(req, Empty) else {}))
+        if op == "recent_events":
+            from lumi.contracts.payloads.pld import PldEventList
+
+            return PldEventList(events=list(self.events))
         if op in self.blocking:
             await self.release.wait()
         if op in self.refuse:
@@ -354,12 +360,14 @@ async def test_laser_test_then_energy_mode_at_the_meter_energy_over_the_ratio(fa
     assert handler._pending is None
 
     client.calls.clear()
-    await handler.begin_set_laser_power(BeginSetLaserPower(laser_power=120.0))
+    reply = await handler.begin_set_laser_power(BeginSetLaserPower(laser_power=120.0))
     assert client.calls == [("set_laser_mode", {"mode": "energy"}), ("set_laser_energy", {"mj": 160.0})]
     assert handler._pending is None  # no one reads the meter
+    assert reply.message.startswith("set: 120.0 mJ at the meter: excimer energy mode at 160.0 mJ")
     client.calls.clear()
-    await handler.begin_set_laser_power(BeginSetLaserPower(laser_power=120.0))
+    reply = await handler.begin_set_laser_power(BeginSetLaserPower(laser_power=120.0))
     assert client.calls == []  # already set from today's test
+    assert reply.message.startswith("skipped: 120.0 mJ at the meter is already set") and not reply.pending
 
     # The deposition log keeps what the beam was set from, and the pyrometer's emissivity.
     client.state.heater.emissivity = 0.262
@@ -876,6 +884,29 @@ async def test_the_wait_ends_only_once_the_bypass_valve_is_steady(fake, monkeypa
     assert seen[-1] == "steady at middle"
     assert (result.state, result.bypass_band, result.bypass_band_state) == (
         "regulating", "middle", "steady at middle")
+
+
+async def test_a_wait_cut_short_by_pld_service_says_why(fake, monkeypatch):
+    # DRY-FULL-04: a failed bypass turn switched control off; the error said only "stopped
+    # (off)" while the reason was in recent_events.
+    import time as _time
+
+    from lumi.contracts.payloads.pld import PldEvent
+
+    import lumi.experiment.manager as manager_module
+    monkeypatch.setattr(manager_module, "PRESSURE_POLL_S", 0.01)
+    handler, client = fake
+    client.state.gas = PldGas(pressure_mode="off", pressure_setpoint=float("nan"))
+    client.state.pressures = PldPressures(cdg10=0.0015)
+    client.events = [
+        PldEvent(time=_time.time() - 3600, kind="interlock", message="an old one"),
+        PldEvent(time=_time.time() + 0.5, kind="interlock", message=(
+            "bypass valve turn to the close position failed: Turn(Close) refused: no close end set (MK); "
+            "pressure control off, setpoint cleared, MFC1 set to 0")),
+    ]
+    monkeypatch.setattr(manager_module, "PRESSURE_SETTLE_S", 0.0)
+    with pytest.raises(RuntimeError, match=r"stopped \(off\).*pld-service: bypass valve turn .*no close end"):
+        await handler.manager._wait_for_pressure(0.1, 0.1, 60, "")
 
 
 async def test_the_wait_fails_soon_when_the_bypass_valve_cannot_turn(fake, monkeypatch):

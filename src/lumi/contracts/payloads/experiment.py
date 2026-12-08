@@ -29,6 +29,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from uuid import uuid4
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from lumi.contracts.payloads.pld import LASER_RATE_MAX_HZ
 
@@ -392,7 +394,9 @@ class GrowthTrainInfo(BaseModel):
     kind: str = Field("deposition", description="deposition (shutter away, part of a layer) or "
                                                 "preablation (shutter in front)")
     layer_id: int | None = None
-    step_id: int | None = Field(None, description="The journal step of the op that fired it")
+    step_id: int | None = Field(None, description="The journal step of the op that fired it; None for a "
+                                                  "sequence's trains (the run fired them: see the growth's "
+                                                  "run_id, and each layer's sequence_layer step)")
     target_id: str | None = None
     material: str | None = None
     pulses_requested: int | None = None
@@ -480,7 +484,9 @@ class GrowthInfo(BaseModel):
     state: str = "active"
     recordings: list[str] = Field(default_factory=list, description="Recording names (storage finds them)")
     layers: list[GrowthLayerInfo] = Field(default_factory=list)
-    trains: list[GrowthTrainInfo] = Field(default_factory=list, description="get_growth only")
+    n_trains: int = Field(0, description="Laser trains in it, pre-ablations included")
+    trains: list[GrowthTrainInfo] = Field(
+        default_factory=list, description="get_growth only: list_growths leaves it empty (see n_trains)")
 
 
 class GrowthList(BaseModel):
@@ -919,7 +925,8 @@ class EndStorage(BaseModel):
 class FinishExperimentRecord(BaseModel):
     substrate_id: int
     project_id: int
-    experiment_uuid: str
+    experiment_uuid: str = Field(default_factory=lambda: str(uuid4()),
+                                 description="A new unique id for this row; left out, the driver makes one")
     temperature: float
     pressure: float
     laser_power: float = Field(..., description="Laser pulse energy at the exit port, mJ (named laser_power for the database)")
@@ -1027,6 +1034,15 @@ class Anneal(BaseModel):
 class BeginSetLaserPower(BaseModel):
     laser_power: float = Field(..., description="Laser pulse energy at the exit port, mJ (named laser_power for the database)")
     force: bool = False
+
+
+class LaserPowerSet(BaseModel):
+    """What begin_set_laser_power did."""
+
+    ok: bool = True
+    message: str = Field("", description="Set (excimer energy and the test it came from), skipped "
+                                         "(already set from today's test), or waiting for the meter")
+    pending: bool = Field(False, description="A `laser_power` confirmation is open (legacy MI mode)")
 
 
 class ConfirmLaserPower(BaseModel):
@@ -1465,7 +1481,10 @@ class LayerInfo(BaseModel):
     material: str | None = None
     num_pulse: int | None = None
     step_id: int | None = None
-    started_at: float | None = None
+    started_at: float | None = Field(
+        None, description="When its step started: the perform_deposition task (before the shutter and "
+                          "fire), or a sequence layer's first fire. The growth layer's started_at is "
+                          "always the first fire")
     started_at_iso: str | None = None
     is_dryrun: bool = False
     growth_id: int | None = Field(None, description="The growth it is a layer of (get_growth)")
@@ -1739,6 +1758,7 @@ class RetireSnapshot(BaseModel):
 
 
 __all__ = [
+    "LaserPowerSet",
     # Re-exported from .chamber: the driver's chamber-read ops answer with the same
     # LogEntry the chamber contract defines rather than a near-copy of it.
     "LogEntry",
