@@ -119,12 +119,34 @@ async def test_wait_blocks_until_the_chamber_arrives(driver):
     assert state.heater.pid_on and abs(state.heater.temperature - 400) < 10
 
 
+async def test_pressure_control_is_armed_first_and_off_clears_the_setpoint(driver):
+    handler, _, _ = driver
+    refused = await handler.set_pressure(PldPressureRequest(torr=0.1))
+    assert not refused.ok and "SetPressureControl on first" in refused.message
+    armed = await handler.set_pressure_control(PldSwitchRequest(on=True))
+    assert armed.ok and "armed, nothing moved" in armed.message
+    state = await handler.chamber_state(Empty())
+    assert (state.gas.pressure_control_state, state.gas.pressure_setpoint) == ("armed", None)
+    started = await handler.set_pressure(PldPressureRequest(torr=0.1))
+    assert started.ok and "high regime" in started.message
+    state = await handler.chamber_state(Empty())
+    assert (state.gas.pressure_control_state, state.gas.pressure_setpoint) == ("regulating", 0.1)
+    off = await handler.set_pressure_control(PldSwitchRequest(on=False))
+    assert off.ok and "setpoint cleared" in off.message
+    state = await handler.chamber_state(Empty())
+    assert (state.gas.pressure_control_state, state.gas.pressure_setpoint, state.gas.pressure_mode) == (
+        "off", None, "off")
+    # The next control needs a setpoint again.
+    assert not (await handler.set_pressure(PldPressureRequest(torr=0.1))).ok
+
+
 async def test_the_growth_log_parses_like_pld_controllers(driver):
     handler, _, _ = driver
     await handler.select_target(PldTargetRequest(target="C"))
     await handler.set_mask_position(PldPositionRequest(position=12.5))
-    await handler.set_pressure(PldPressureRequest(torr=1e-2))
-    await handler.set_pressure_control(PldSwitchRequest(on=True))
+    # Control first (armed), then the setpoint, as pld-service has it.
+    assert (await handler.set_pressure_control(PldSwitchRequest(on=True))).ok
+    assert (await handler.set_pressure(PldPressureRequest(torr=1e-2))).ok
     await asyncio.sleep(1.5)  # a row after the moves
 
     path = handler.growth_log.path
@@ -553,3 +575,73 @@ def test_session_valves_locked_maps_through():
     assert not convert.chamber_state(pb.ChamberState()).session.valves_locked
     state = convert.chamber_state(pb.ChamberState(session=pb.Session(plc_session=True, valves_locked=True)))
     assert state.session.valves_locked and state.session.plc_session and not state.session.watchdog
+
+
+def test_the_bypass_valves_firmware_2_13_fields_map_through():
+    # REA db57676: on 2.13 home is the open end and closed is about -travel; on older
+    # firmware pld-service sends NaN for the new numbers, which come out as None. open_fraction
+    # is pld-service's (position + travel) / travel there: -4250 of 8500 is half open.
+    nan = float("nan")
+    old = convert.chamber_state(pb.ChamberState(bypass=pb.BypassValve(
+        firmware="2.11", soft_close=nan, travel=nan, drift=nan, close_pos=nan))).bypass
+    assert (old.soft_close, old.travel, old.drift, old.close_pos) == (None, None, None, None)
+    new = convert.chamber_state(pb.ChamberState(bypass=pb.BypassValve(
+        firmware="2.13", homed=True, position=-4250.0, open_position=0.0, open_fraction=0.5,
+        soft_close=-40.0, travel=8500.0, drift=-12.0, drift_alarm=False, close_pos=-8498.0,
+        last_travel="EVT TRAVEL steps=8500 prev=8490", travels_ended=3,
+        approach="from above (MO, then down)"))).bypass
+    assert new.position == -4250 and new.travel == 8500 and new.close_pos == -8498 and new.drift == -12
+    assert new.open_fraction == 0.5 and new.travels_ended == 3 and new.approach.startswith("from above")
+
+
+async def test_zero_sample_calls_the_present_angle_zero_and_moves_nothing(driver):
+    """REA 0a3b850: after aligning the substrate the agent sets 0 there, so a sequence's
+    0 and 180 deg land on the same places of the sample every run."""
+    handler, model, service = driver
+    # Every state carries the zero, so a recording's start state says what 0 deg is.
+    assert (await handler.chamber_state(Empty())).motion.sample_zero == 0.0
+    assert (await handler.set_sample_position(PldPositionRequest(position=37.5, wait=True))).ok
+    reply = await handler.zero_sample(Empty())
+    assert reply.ok, reply.message
+    assert service.servicer.sample_zero == 37.5 and "37.5 deg is now 0" in reply.message
+    assert model.sample_rot.position == pytest.approx(37.5)  # nothing moved
+    state = await handler.chamber_state(Empty())
+    assert state.motion.sample_angle == pytest.approx(0.0) and state.motion.sample_zero == 37.5
+    # Goals are from the zero now; a second zero adds to the first, on a whole step.
+    assert (await handler.set_sample_position(PldPositionRequest(position=180.0, wait=True))).ok
+    assert model.sample_rot.position == pytest.approx(217.5)
+    assert (await handler.set_sample_position(PldPositionRequest(position=10.001, wait=True))).ok
+    assert (await handler.zero_sample(Empty())).ok
+    assert service.servicer.sample_zero == pytest.approx(47.5)  # 47.501 on a 0.005 deg step
+
+
+async def test_zero_sample_wraps_past_a_turn(driver):
+    handler, model, service = driver
+    service.servicer.sample_zero = 350.0
+    assert (await handler.set_sample_position(PldPositionRequest(position=20.0, wait=True))).ok
+    assert model.sample_rot.position == pytest.approx(10.0)
+    assert (await handler.zero_sample(Empty())).ok
+    assert service.servicer.sample_zero == pytest.approx(10.0)
+
+
+async def test_zero_sample_is_refused_by_a_service_without_sample_zero(driver, monkeypatch):
+    handler, _, service = driver
+    names_only = pb.SettingsReply(settings=[pb.Setting(section="target_names", key="A", value="SRO")])
+    monkeypatch.setattr(handler.client, "settings", lambda timeout=5.0: names_only)
+    reply = await handler.zero_sample(Empty())
+    assert not reply.ok and "0a3b850" in reply.message
+    assert service.servicer.sample_zero == 0.0
+
+
+async def test_the_twin_camera_draws_the_sample_at_its_raw_angle(driver):
+    from lumi.pascal.hardware import PldSceneSource
+
+    handler, _, service = driver
+    assert (await handler.set_sample_position(PldPositionRequest(position=90.0, wait=True))).ok
+    scene = PldSceneSource(handler.state_monitor, handler.client)
+    await _state_where(handler, lambda s: abs(s.motion.sample_angle - 90.0) < 1e-6)
+    before = scene.snapshot()["Substrate"]
+    assert (await handler.zero_sample(Empty())).ok
+    await _state_where(handler, lambda s: abs(s.motion.sample_angle) < 1e-6)
+    scene._zero_read = float("-inf")  # past ZERO_EVERY_S
+    assert scene.snapshot()["Substrate"] == pytest.approx(before) == pytest.approx(90.0)
