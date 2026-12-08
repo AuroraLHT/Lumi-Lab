@@ -824,13 +824,19 @@
                   "type": "object"
                 },
                 "PldBypass": {
-                  "description": "The bypass-valve stepper (Arduino board) on pld-service's own link, turning the VAT\nangle valve in MV11's line. Positions, steps and speeds are at the valve (REA db57676):\nfull steps, 10000 per valve turn, + toward open; at most 4 valve rpm. pld-service\nrefuses moves unless the board reports firmware 2.7 to 2.11 or 2.13 (2.12 is refused).\n\nThe frame depends on the firmware (see `firmware`):\n- 2.13: home is the OPEN end, position 0; positions below it are negative and closed is\n  about -travel. bypass_move_to takes -travel..0.\n- 2.7 to 2.11: home is the close end, position 0 (250 steps above the close switch; 100\n  on 2.9 and later); positions are positive up to open_position.\nNot yet run by pld-service on the board.",
+                  "description": "The bypass-valve stepper (Arduino board) on pld-service's own link, turning the VAT\nangle valve in MV11's line. Positions, steps and speeds are at the valve (REA 68b9faf):\nfull steps, 10000 per valve turn, + toward open; at most 4 valve rpm. pld-service\nrefuses moves unless the board reports firmware 2.7 to 2.11, 2.13, 2.14 or 2.14-ca\n(REA 012aba7; 2.12 is refused).\n\nThe frame depends on the firmware (see `firmware`):\n- 2.13 and 2.14: home is the OPEN end, position 0; positions below it are negative and closed is\n  about -travel. bypass_move_to takes -travel..0.\n- 2.7 to 2.11: home is the close end, position 0 (250 steps above the close switch; 100\n  on 2.9 and later); positions are positive up to open_position.\nNot yet run by pld-service on the board.",
                   "properties": {
                     "approach": {
                       "default": "",
                       "description": "How bypass_move_to approaches now: 'direct', 'from below (MC, then up)' (before 2.13) or 'from above (MO, then down)' (2.13)",
                       "title": "Approach",
                       "type": "string"
+                    },
+                    "close_alarm": {
+                      "default": false,
+                      "description": "2.14-ca (the close-alarm variant): the close switch was pressed during a move (the move goes on); latched until the next MO or MK. On 2.14-ca travel and close_pos are the close end set by hand (MK), MC is a plain move there and soft_close is 0. False on other firmware. A warning only (user, 2026-12-08): the lab's close end (-18209) sits at the switch's edge, so a close-band turn often latches it, and it can fire as MO leaves the close end. Never stop on it or wait for it to clear",
+                      "title": "Close Alarm",
+                      "type": "boolean"
                     },
                     "close_pos": {
                       "anyOf": [
@@ -842,7 +848,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "2.13: where the last close-end measurement parked (about -travel); None = none",
+                      "description": "2.13+: where the last close-end measurement parked (about -travel); None = none",
                       "title": "Close Pos"
                     },
                     "close_switch": {
@@ -866,12 +872,12 @@
                         }
                       ],
                       "default": null,
-                      "description": "2.13: the last measured drift, steps, at an open or close homing; None = none yet",
+                      "description": "2.13+: the last measured drift, steps, at an open or close homing; None = none yet",
                       "title": "Drift"
                     },
                     "drift_alarm": {
                       "default": false,
-                      "description": "2.13: |drift| over 250 steps at the last homing at either end; cleared by a later one within the limit",
+                      "description": "2.13+: |drift| over 250 steps at the last homing at either end; cleared by a later one within the limit",
                       "title": "Drift Alarm",
                       "type": "boolean"
                     },
@@ -889,7 +895,7 @@
                     },
                     "firmware": {
                       "default": "",
-                      "description": "The board's firmware; 2.13 uses the open-end frame, older the close-end one",
+                      "description": "The board's firmware; 2.13, 2.14 and 2.14-ca use the open-end frame, older the close-end one",
                       "title": "Firmware",
                       "type": "string"
                     },
@@ -901,7 +907,7 @@
                     },
                     "last_alarm": {
                       "default": "",
-                      "description": "2.13: the last 'EVT ALARM ...' line; '' = none since pld-service started",
+                      "description": "2.13+: the last 'EVT ALARM ...' line; '' = none since pld-service started",
                       "title": "Last Alarm",
                       "type": "string"
                     },
@@ -913,7 +919,7 @@
                     },
                     "last_travel": {
                       "default": "",
-                      "description": "2.13: the last travel calibration's line, 'EVT TRAVEL steps=<n> prev=<old>' or 'EVT TRAVEL aborted'",
+                      "description": "2.13+: the last travel calibration's line, 'EVT TRAVEL steps=<n> prev=<old>' or 'EVT TRAVEL aborted'",
                       "title": "Last Travel",
                       "type": "string"
                     },
@@ -965,7 +971,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "How far open, from pld-service: 0 = closed, 1 = open. On 2.13 (position + travel) / travel, None until homed with a calibrated travel; before, position / open_position, None unless homed and both known",
+                      "description": "How far open, from pld-service: 0 = closed, 1 = open. On 2.13+ (position + travel) / travel, None until homed with a calibrated travel; before, position / open_position, None unless homed and both known",
                       "title": "Open Fraction"
                     },
                     "open_position": {
@@ -978,7 +984,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "The open end, where bypass_open_fully parks (homed); about 0 on 2.13. None = not known",
+                      "description": "The open end, where bypass_open_fully parks (homed); about 0 on 2.13+. None = not known",
                       "title": "Open Position"
                     },
                     "open_switch": {
@@ -1001,7 +1007,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "Full steps at the valve (10000 per turn), + toward open; on 2.13 0 is the open end and closed is about -travel. None right after a board reset or a lost link",
+                      "description": "Full steps at the valve (10000 per turn), + toward open; on 2.13+ 0 is the open end and closed is about -travel. None right after a board reset or a lost link",
                       "title": "Position"
                     },
                     "present": {
@@ -1033,7 +1039,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "2.13: the soft close stop offset, steps (0 = off); None on older firmware",
+                      "description": "2.13+: the soft close stop offset, steps (0 = off); None on older firmware",
                       "title": "Soft Close"
                     },
                     "state": {
@@ -1052,12 +1058,12 @@
                         }
                       ],
                       "default": null,
-                      "description": "2.13: the calibrated open-to-close travel, steps (0 = not calibrated); closed is position -travel. None on older firmware",
+                      "description": "2.13+: the calibrated open-to-close travel, steps (0 = not calibrated); closed is position -travel. None on older firmware",
                       "title": "Travel"
                     },
                     "travels_ended": {
                       "default": 0,
-                      "description": "2.13: counts the travel calibrations' end lines",
+                      "description": "2.13+: counts the travel calibrations' end lines",
                       "title": "Travels Ended",
                       "type": "integer"
                     }
@@ -1276,6 +1282,18 @@
                 },
                 "PldGas": {
                   "properties": {
+                    "bypass_band": {
+                      "default": "",
+                      "description": "open, middle or close: where pressure control last turned the bypass valve; '' = not known or not in use",
+                      "title": "Bypass Band",
+                      "type": "string"
+                    },
+                    "bypass_band_state": {
+                      "default": "",
+                      "description": "'turning to <band> (PID on <hold> Torr)', 'settling at <band>', 'steady at <band>', 'valve not turned to <band>: <why>', 'waiting for the bypass motor ...', or '' when not in use. The pressure is reached only once it starts with 'steady'. 'valve not turned' means no turn was started (the valve cannot move): a warning, control stays on with the valve where it is. A turn that started and then failed or was stopped sets MFC1 to 0 and switches pressure control off (an interlock event)",
+                      "title": "Bypass Band State",
+                      "type": "string"
+                    },
                     "flow_max": {
                       "anyOf": [
                         {
@@ -5796,13 +5814,19 @@
                 "type": "object"
               },
               "PldBypass": {
-                "description": "The bypass-valve stepper (Arduino board) on pld-service's own link, turning the VAT\nangle valve in MV11's line. Positions, steps and speeds are at the valve (REA db57676):\nfull steps, 10000 per valve turn, + toward open; at most 4 valve rpm. pld-service\nrefuses moves unless the board reports firmware 2.7 to 2.11 or 2.13 (2.12 is refused).\n\nThe frame depends on the firmware (see `firmware`):\n- 2.13: home is the OPEN end, position 0; positions below it are negative and closed is\n  about -travel. bypass_move_to takes -travel..0.\n- 2.7 to 2.11: home is the close end, position 0 (250 steps above the close switch; 100\n  on 2.9 and later); positions are positive up to open_position.\nNot yet run by pld-service on the board.",
+                "description": "The bypass-valve stepper (Arduino board) on pld-service's own link, turning the VAT\nangle valve in MV11's line. Positions, steps and speeds are at the valve (REA 68b9faf):\nfull steps, 10000 per valve turn, + toward open; at most 4 valve rpm. pld-service\nrefuses moves unless the board reports firmware 2.7 to 2.11, 2.13, 2.14 or 2.14-ca\n(REA 012aba7; 2.12 is refused).\n\nThe frame depends on the firmware (see `firmware`):\n- 2.13 and 2.14: home is the OPEN end, position 0; positions below it are negative and closed is\n  about -travel. bypass_move_to takes -travel..0.\n- 2.7 to 2.11: home is the close end, position 0 (250 steps above the close switch; 100\n  on 2.9 and later); positions are positive up to open_position.\nNot yet run by pld-service on the board.",
                 "properties": {
                   "approach": {
                     "default": "",
                     "description": "How bypass_move_to approaches now: 'direct', 'from below (MC, then up)' (before 2.13) or 'from above (MO, then down)' (2.13)",
                     "title": "Approach",
                     "type": "string"
+                  },
+                  "close_alarm": {
+                    "default": false,
+                    "description": "2.14-ca (the close-alarm variant): the close switch was pressed during a move (the move goes on); latched until the next MO or MK. On 2.14-ca travel and close_pos are the close end set by hand (MK), MC is a plain move there and soft_close is 0. False on other firmware. A warning only (user, 2026-12-08): the lab's close end (-18209) sits at the switch's edge, so a close-band turn often latches it, and it can fire as MO leaves the close end. Never stop on it or wait for it to clear",
+                    "title": "Close Alarm",
+                    "type": "boolean"
                   },
                   "close_pos": {
                     "anyOf": [
@@ -5814,7 +5838,7 @@
                       }
                     ],
                     "default": null,
-                    "description": "2.13: where the last close-end measurement parked (about -travel); None = none",
+                    "description": "2.13+: where the last close-end measurement parked (about -travel); None = none",
                     "title": "Close Pos"
                   },
                   "close_switch": {
@@ -5838,12 +5862,12 @@
                       }
                     ],
                     "default": null,
-                    "description": "2.13: the last measured drift, steps, at an open or close homing; None = none yet",
+                    "description": "2.13+: the last measured drift, steps, at an open or close homing; None = none yet",
                     "title": "Drift"
                   },
                   "drift_alarm": {
                     "default": false,
-                    "description": "2.13: |drift| over 250 steps at the last homing at either end; cleared by a later one within the limit",
+                    "description": "2.13+: |drift| over 250 steps at the last homing at either end; cleared by a later one within the limit",
                     "title": "Drift Alarm",
                     "type": "boolean"
                   },
@@ -5861,7 +5885,7 @@
                   },
                   "firmware": {
                     "default": "",
-                    "description": "The board's firmware; 2.13 uses the open-end frame, older the close-end one",
+                    "description": "The board's firmware; 2.13, 2.14 and 2.14-ca use the open-end frame, older the close-end one",
                     "title": "Firmware",
                     "type": "string"
                   },
@@ -5873,7 +5897,7 @@
                   },
                   "last_alarm": {
                     "default": "",
-                    "description": "2.13: the last 'EVT ALARM ...' line; '' = none since pld-service started",
+                    "description": "2.13+: the last 'EVT ALARM ...' line; '' = none since pld-service started",
                     "title": "Last Alarm",
                     "type": "string"
                   },
@@ -5885,7 +5909,7 @@
                   },
                   "last_travel": {
                     "default": "",
-                    "description": "2.13: the last travel calibration's line, 'EVT TRAVEL steps=<n> prev=<old>' or 'EVT TRAVEL aborted'",
+                    "description": "2.13+: the last travel calibration's line, 'EVT TRAVEL steps=<n> prev=<old>' or 'EVT TRAVEL aborted'",
                     "title": "Last Travel",
                     "type": "string"
                   },
@@ -5937,7 +5961,7 @@
                       }
                     ],
                     "default": null,
-                    "description": "How far open, from pld-service: 0 = closed, 1 = open. On 2.13 (position + travel) / travel, None until homed with a calibrated travel; before, position / open_position, None unless homed and both known",
+                    "description": "How far open, from pld-service: 0 = closed, 1 = open. On 2.13+ (position + travel) / travel, None until homed with a calibrated travel; before, position / open_position, None unless homed and both known",
                     "title": "Open Fraction"
                   },
                   "open_position": {
@@ -5950,7 +5974,7 @@
                       }
                     ],
                     "default": null,
-                    "description": "The open end, where bypass_open_fully parks (homed); about 0 on 2.13. None = not known",
+                    "description": "The open end, where bypass_open_fully parks (homed); about 0 on 2.13+. None = not known",
                     "title": "Open Position"
                   },
                   "open_switch": {
@@ -5973,7 +5997,7 @@
                       }
                     ],
                     "default": null,
-                    "description": "Full steps at the valve (10000 per turn), + toward open; on 2.13 0 is the open end and closed is about -travel. None right after a board reset or a lost link",
+                    "description": "Full steps at the valve (10000 per turn), + toward open; on 2.13+ 0 is the open end and closed is about -travel. None right after a board reset or a lost link",
                     "title": "Position"
                   },
                   "present": {
@@ -6005,7 +6029,7 @@
                       }
                     ],
                     "default": null,
-                    "description": "2.13: the soft close stop offset, steps (0 = off); None on older firmware",
+                    "description": "2.13+: the soft close stop offset, steps (0 = off); None on older firmware",
                     "title": "Soft Close"
                   },
                   "state": {
@@ -6024,12 +6048,12 @@
                       }
                     ],
                     "default": null,
-                    "description": "2.13: the calibrated open-to-close travel, steps (0 = not calibrated); closed is position -travel. None on older firmware",
+                    "description": "2.13+: the calibrated open-to-close travel, steps (0 = not calibrated); closed is position -travel. None on older firmware",
                     "title": "Travel"
                   },
                   "travels_ended": {
                     "default": 0,
-                    "description": "2.13: counts the travel calibrations' end lines",
+                    "description": "2.13+: counts the travel calibrations' end lines",
                     "title": "Travels Ended",
                     "type": "integer"
                   }
@@ -6248,6 +6272,18 @@
               },
               "PldGas": {
                 "properties": {
+                  "bypass_band": {
+                    "default": "",
+                    "description": "open, middle or close: where pressure control last turned the bypass valve; '' = not known or not in use",
+                    "title": "Bypass Band",
+                    "type": "string"
+                  },
+                  "bypass_band_state": {
+                    "default": "",
+                    "description": "'turning to <band> (PID on <hold> Torr)', 'settling at <band>', 'steady at <band>', 'valve not turned to <band>: <why>', 'waiting for the bypass motor ...', or '' when not in use. The pressure is reached only once it starts with 'steady'. 'valve not turned' means no turn was started (the valve cannot move): a warning, control stays on with the valve where it is. A turn that started and then failed or was stopped sets MFC1 to 0 and switches pressure control off (an interlock event)",
+                    "title": "Bypass Band State",
+                    "type": "string"
+                  },
                   "flow_max": {
                     "anyOf": [
                       {
@@ -13290,6 +13326,12 @@
                       "default": null,
                       "title": "Message"
                     },
+                    "n_trains": {
+                      "default": 0,
+                      "description": "Laser trains in it, pre-ablations included",
+                      "title": "N Trains",
+                      "type": "integer"
+                    },
                     "no_sample": {
                       "default": false,
                       "description": "A rehearsal with no sample loaded",
@@ -13485,7 +13527,7 @@
                       "type": "integer"
                     },
                     "trains": {
-                      "description": "get_growth only",
+                      "description": "get_growth only: list_growths leaves it empty (see n_trains)",
                       "items": {
                         "$ref": "#/$defs/GrowthTrainInfo"
                       },
@@ -13932,7 +13974,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "The journal step of the op that fired it",
+                      "description": "The journal step of the op that fired it; None for a sequence's trains (the run fired them: see the growth's run_id, and each layer's sequence_layer step)",
                       "title": "Step Id"
                     },
                     "target_id": {
@@ -14485,7 +14527,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "The journal step of the op that fired it",
+                      "description": "The journal step of the op that fired it; None for a sequence's trains (the run fired them: see the growth's run_id, and each layer's sequence_layer step)",
                       "title": "Step Id"
                     },
                     "target_id": {
@@ -14660,6 +14702,12 @@
                   ],
                   "default": null,
                   "title": "Message"
+                },
+                "n_trains": {
+                  "default": 0,
+                  "description": "Laser trains in it, pre-ablations included",
+                  "title": "N Trains",
+                  "type": "integer"
                 },
                 "no_sample": {
                   "default": false,
@@ -14856,7 +14904,7 @@
                   "type": "integer"
                 },
                 "trains": {
-                  "description": "get_growth only",
+                  "description": "get_growth only: list_growths leaves it empty (see n_trains)",
                   "items": {
                     "$ref": "#/$defs/GrowthTrainInfo"
                   },
@@ -15362,7 +15410,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "The journal step of the op that fired it",
+                      "description": "The journal step of the op that fired it; None for a sequence's trains (the run fired them: see the growth's run_id, and each layer's sequence_layer step)",
                       "title": "Step Id"
                     },
                     "target_id": {
@@ -15537,6 +15585,12 @@
                   ],
                   "default": null,
                   "title": "Message"
+                },
+                "n_trains": {
+                  "default": 0,
+                  "description": "Laser trains in it, pre-ablations included",
+                  "title": "N Trains",
+                  "type": "integer"
                 },
                 "no_sample": {
                   "default": false,
@@ -15733,7 +15787,7 @@
                   "type": "integer"
                 },
                 "trains": {
-                  "description": "get_growth only",
+                  "description": "get_growth only: list_growths leaves it empty (see n_trains)",
                   "items": {
                     "$ref": "#/$defs/GrowthTrainInfo"
                   },
@@ -16205,7 +16259,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "The journal step of the op that fired it",
+                      "description": "The journal step of the op that fired it; None for a sequence's trains (the run fired them: see the growth's run_id, and each layer's sequence_layer step)",
                       "title": "Step Id"
                     },
                     "target_id": {
@@ -16380,6 +16434,12 @@
                   ],
                   "default": null,
                   "title": "Message"
+                },
+                "n_trains": {
+                  "default": 0,
+                  "description": "Laser trains in it, pre-ablations included",
+                  "title": "N Trains",
+                  "type": "integer"
                 },
                 "no_sample": {
                   "default": false,
@@ -16576,7 +16636,7 @@
                   "type": "integer"
                 },
                 "trains": {
-                  "description": "get_growth only",
+                  "description": "get_growth only: list_growths leaves it empty (see n_trains)",
                   "items": {
                     "$ref": "#/$defs/GrowthTrainInfo"
                   },
@@ -21928,6 +21988,19 @@
                   "additionalProperties": true,
                   "title": "Settings",
                   "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
                 }
               },
               "required": [
@@ -22011,6 +22084,19 @@
                   "additionalProperties": true,
                   "title": "Settings",
                   "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
                 }
               },
               "required": [
@@ -22107,6 +22193,224 @@
                   "additionalProperties": true,
                   "title": "Settings",
                   "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
+                }
+              },
+              "required": [
+                "message"
+              ],
+              "title": "RheedGunResult",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "rheed_standby",
+            "request": {
+              "properties": {
+                "filament_ma": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "The standby filament current, mA, within 1000..1500; None = step down from 1500 mA, 50 mA at a time, until the emission is at most 2 uA",
+                  "title": "Filament Ma"
+                }
+              },
+              "title": "RheedStandby",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "emission_steps": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Emission Steps",
+                  "type": "array"
+                },
+                "filament_ma": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Filament Ma"
+                },
+                "gun": {
+                  "additionalProperties": true,
+                  "title": "Gun",
+                  "type": "object"
+                },
+                "judge": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Judge"
+                },
+                "message": {
+                  "title": "Message",
+                  "type": "string"
+                },
+                "saturation": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Saturation"
+                },
+                "searching": {
+                  "default": false,
+                  "title": "Searching",
+                  "type": "boolean"
+                },
+                "settings": {
+                  "additionalProperties": true,
+                  "title": "Settings",
+                  "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
+                }
+              },
+              "required": [
+                "message"
+              ],
+              "title": "RheedGunResult",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "rheed_resume",
+            "request": {
+              "description": "No payload. Used for ops that take or return nothing.",
+              "properties": {},
+              "title": "Empty",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "emission_steps": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Emission Steps",
+                  "type": "array"
+                },
+                "filament_ma": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Filament Ma"
+                },
+                "gun": {
+                  "additionalProperties": true,
+                  "title": "Gun",
+                  "type": "object"
+                },
+                "judge": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Judge"
+                },
+                "message": {
+                  "title": "Message",
+                  "type": "string"
+                },
+                "saturation": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Saturation"
+                },
+                "searching": {
+                  "default": false,
+                  "title": "Searching",
+                  "type": "boolean"
+                },
+                "settings": {
+                  "additionalProperties": true,
+                  "title": "Settings",
+                  "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
                 }
               },
               "required": [
@@ -22190,6 +22494,19 @@
                   "additionalProperties": true,
                   "title": "Settings",
                   "type": "object"
+                },
+                "standby": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Standby"
                 }
               },
               "required": [
@@ -22574,6 +22891,16 @@
             "response": {
               "description": "Pressure control after set_pressure_control or set_pressure_setpoint, from\npld-service's state read after its reply.",
               "properties": {
+                "bypass_band": {
+                  "default": "",
+                  "title": "Bypass Band",
+                  "type": "string"
+                },
+                "bypass_band_state": {
+                  "default": "",
+                  "title": "Bypass Band State",
+                  "type": "string"
+                },
                 "gauge": {
                   "default": "",
                   "title": "Gauge",
@@ -22660,6 +22987,16 @@
             "response": {
               "description": "Pressure control after set_pressure_control or set_pressure_setpoint, from\npld-service's state read after its reply.",
               "properties": {
+                "bypass_band": {
+                  "default": "",
+                  "title": "Bypass Band",
+                  "type": "string"
+                },
+                "bypass_band_state": {
+                  "default": "",
+                  "title": "Bypass Band State",
+                  "type": "string"
+                },
                 "gauge": {
                   "default": "",
                   "title": "Gauge",
@@ -22771,6 +23108,13 @@
                   "default": false,
                   "title": "Force Rewrite",
                   "type": "boolean"
+                },
+                "frame_interval_s": {
+                  "default": 0.0,
+                  "maximum": 3600,
+                  "minimum": 0,
+                  "title": "Frame Interval S",
+                  "type": "number"
                 },
                 "is_dryrun": {
                   "default": false,
@@ -22976,10 +23320,216 @@
             "response_codec": "json"
           },
           {
+            "name": "pause_storage",
+            "request": {
+              "description": "No payload. Used for ops that take or return nothing.",
+              "properties": {},
+              "title": "Empty",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "record_uuid": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Record Uuid"
+                },
+                "storage_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Storage Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageResult",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "resume_storage",
+            "request": {
+              "description": "No payload. Used for ops that take or return nothing.",
+              "properties": {},
+              "title": "Empty",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "record_uuid": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Record Uuid"
+                },
+                "storage_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Storage Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageResult",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "set_storage_frame_interval",
+            "request": {
+              "properties": {
+                "interval_s": {
+                  "description": "Keep one RHEED frame every this many seconds (e.g. 600 = one every 10 min during a long wait); 0 = every frame again",
+                  "maximum": 3600,
+                  "minimum": 0,
+                  "title": "Interval S",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "interval_s"
+              ],
+              "title": "SetStorageFrameInterval",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "record_uuid": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Record Uuid"
+                },
+                "storage_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Storage Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageResult",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
             "name": "finish_experiment_record",
             "request": {
               "properties": {
                 "experiment_uuid": {
+                  "description": "A new unique id for this row; left out, the driver makes one",
                   "title": "Experiment Uuid",
                   "type": "string"
                 },
@@ -23061,7 +23611,6 @@
               "required": [
                 "substrate_id",
                 "project_id",
-                "experiment_uuid",
                 "temperature",
                 "pressure",
                 "laser_power",
@@ -23533,15 +24082,27 @@
             },
             "request_codec": "json",
             "response": {
-              "description": "A bare success acknowledgement.",
+              "description": "What begin_set_laser_power did.",
               "properties": {
+                "message": {
+                  "default": "",
+                  "description": "Set (excimer energy and the test it came from), skipped (already set from today's test), or waiting for the meter",
+                  "title": "Message",
+                  "type": "string"
+                },
                 "ok": {
                   "default": true,
                   "title": "Ok",
                   "type": "boolean"
+                },
+                "pending": {
+                  "default": false,
+                  "description": "A `laser_power` confirmation is open (legacy MI mode)",
+                  "title": "Pending",
+                  "type": "boolean"
                 }
               },
-              "title": "Ack",
+              "title": "LaserPowerSet",
               "type": "object"
             },
             "response_codec": "json"
@@ -26017,6 +26578,7 @@
                         }
                       ],
                       "default": null,
+                      "description": "When its step started: the perform_deposition task (before the shutter and fire), or a sequence layer's first fire. The growth layer's started_at is always the first fire",
                       "title": "Started At"
                     },
                     "started_at_iso": {
@@ -27234,6 +27796,7 @@
             "move_mask_to_position": "experiment.driver.req.move_mask_to_position",
             "move_rheed_to_position": "experiment.driver.req.move_rheed_to_position",
             "pause_sequence": "experiment.driver.req.pause_sequence",
+            "pause_storage": "experiment.driver.req.pause_storage",
             "perform_deposition": "experiment.driver.req.perform_deposition",
             "perform_preablation": "experiment.driver.req.perform_preablation",
             "register_project": "experiment.driver.req.register_project",
@@ -27242,6 +27805,7 @@
             "reopen_position": "experiment.driver.req.reopen_position",
             "resolve_pixel_check": "experiment.driver.req.resolve_pixel_check",
             "resume_sequence": "experiment.driver.req.resume_sequence",
+            "resume_storage": "experiment.driver.req.resume_storage",
             "resume_substrate": "experiment.driver.req.resume_substrate",
             "retire_experiment": "experiment.driver.req.retire_experiment",
             "retire_growth": "experiment.driver.req.retire_growth",
@@ -27254,6 +27818,8 @@
             "rheed_emission_step_up": "experiment.driver.req.rheed_emission_step_up",
             "rheed_off": "experiment.driver.req.rheed_off",
             "rheed_on": "experiment.driver.req.rheed_on",
+            "rheed_resume": "experiment.driver.req.rheed_resume",
+            "rheed_standby": "experiment.driver.req.rheed_standby",
             "rotate_sample_by": "experiment.driver.req.rotate_sample_by",
             "rotate_sample_to": "experiment.driver.req.rotate_sample_to",
             "run_sequence": "experiment.driver.req.run_sequence",
@@ -27267,6 +27833,7 @@
             "set_pressure_control": "experiment.driver.req.set_pressure_control",
             "set_pressure_setpoint": "experiment.driver.req.set_pressure_setpoint",
             "set_rheed_gain": "experiment.driver.req.set_rheed_gain",
+            "set_storage_frame_interval": "experiment.driver.req.set_storage_frame_interval",
             "set_target": "experiment.driver.req.set_target",
             "set_target_preablation": "experiment.driver.req.set_target_preablation",
             "show_available_targets": "experiment.driver.req.show_available_targets",
@@ -27465,6 +28032,61 @@
                 "started_at"
               ],
               "title": "RheedSearch",
+              "type": "object"
+            },
+            "RheedStandbyInfo": {
+              "description": "The RHEED gun in standby (rheed_standby): what a UI shows with Resume.",
+              "properties": {
+                "emission_ua": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Emission Ua"
+                },
+                "filament_ma": {
+                  "title": "Filament Ma",
+                  "type": "number"
+                },
+                "since": {
+                  "title": "Since",
+                  "type": "number"
+                },
+                "working_emission_ua": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Working Emission Ua"
+                },
+                "working_ma": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Working Ma"
+                }
+              },
+              "required": [
+                "filament_ma",
+                "since"
+              ],
+              "title": "RheedStandbyInfo",
               "type": "object"
             },
             "SequenceLayer": {
@@ -27909,6 +28531,17 @@
               ],
               "default": null
             },
+            "rheed_standby": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RheedStandbyInfo"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
             "sequence": {
               "anyOf": [
                 {
@@ -28088,6 +28721,61 @@
                 ],
                 "title": "RheedSearch",
                 "type": "object"
+              },
+              "RheedStandbyInfo": {
+                "description": "The RHEED gun in standby (rheed_standby): what a UI shows with Resume.",
+                "properties": {
+                  "emission_ua": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Emission Ua"
+                  },
+                  "filament_ma": {
+                    "title": "Filament Ma",
+                    "type": "number"
+                  },
+                  "since": {
+                    "title": "Since",
+                    "type": "number"
+                  },
+                  "working_emission_ua": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Working Emission Ua"
+                  },
+                  "working_ma": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Working Ma"
+                  }
+                },
+                "required": [
+                  "filament_ma",
+                  "since"
+                ],
+                "title": "RheedStandbyInfo",
+                "type": "object"
               }
             },
             "description": "Pushed on the update channel whenever pending_confirmation, current_task or\nrheed_search changes -- a client that is already connected does not have to poll state in a\nloop to notice a gate opened or a long-running op finished.\n\n`pending_confirmation`, `current_task` and `rheed_search` are always a full\nsnapshot as of this event, so None means there is none, not \"unchanged\". `task_result` is\nset only on the one event of a long-running op finishing, with `finished_task`\nnaming the op.",
@@ -28136,6 +28824,17 @@
                 "anyOf": [
                   {
                     "$ref": "#/$defs/RheedSearch"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "rheed_standby": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RheedStandbyInfo"
                   },
                   {
                     "type": "null"
@@ -33798,6 +34497,13 @@
                   "title": "Force Rewrite",
                   "type": "boolean"
                 },
+                "frame_interval_s": {
+                  "default": 0.0,
+                  "maximum": 3600,
+                  "minimum": 0,
+                  "title": "Frame Interval S",
+                  "type": "number"
+                },
                 "note": {
                   "anyOf": [
                     {
@@ -34054,6 +34760,175 @@
               "type": "object"
             },
             "response_codec": "json"
+          },
+          {
+            "name": "pause_recording",
+            "request": {
+              "description": "No payload. Used for ops that take or return nothing.",
+              "properties": {},
+              "title": "Empty",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "project_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Project Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageStatus",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "resume_recording",
+            "request": {
+              "description": "No payload. Used for ops that take or return nothing.",
+              "properties": {},
+              "title": "Empty",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "project_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Project Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageStatus",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "set_frame_interval",
+            "request": {
+              "properties": {
+                "interval_s": {
+                  "description": "Keep one camera frame (and detection pattern) every this many seconds (time-lapse, e.g. 600 for one every 10 min); 0 = every frame up to the 5 fps cap",
+                  "maximum": 3600,
+                  "minimum": 0,
+                  "title": "Interval S",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "interval_s"
+              ],
+              "title": "FrameInterval",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "title": "Message",
+                  "type": "string"
+                },
+                "ok": {
+                  "title": "Ok",
+                  "type": "boolean"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Path"
+                },
+                "project_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Project Name"
+                }
+              },
+              "required": [
+                "ok"
+              ],
+              "title": "StorageStatus",
+              "type": "object"
+            },
+            "response_codec": "json"
           }
         ],
         "routing_keys": {
@@ -34062,6 +34937,9 @@
           "request_pattern": "storage.storage.req.*",
           "requests": {
             "add_recording_event": "storage.storage.req.add_recording_event",
+            "pause_recording": "storage.storage.req.pause_recording",
+            "resume_recording": "storage.storage.req.resume_recording",
+            "set_frame_interval": "storage.storage.req.set_frame_interval",
             "start_recording": "storage.storage.req.start_recording",
             "stop_recording": "storage.storage.req.stop_recording"
           },
@@ -34274,6 +35152,11 @@
               "title": "Format Version",
               "type": "integer"
             },
+            "frame_interval_s": {
+              "default": 0.0,
+              "title": "Frame Interval S",
+              "type": "number"
+            },
             "frames_paused": {
               "default": false,
               "title": "Frames Paused",
@@ -34305,6 +35188,11 @@
               ],
               "default": null,
               "title": "Path"
+            },
+            "paused": {
+              "default": false,
+              "title": "Paused",
+              "type": "boolean"
             },
             "project_name": {
               "anyOf": [

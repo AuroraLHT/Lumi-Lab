@@ -78,6 +78,7 @@ from lumi.contracts.payloads.experiment import (
     AttachMeasurementFile,
     AutoAlignMaskCenter,
     BeginSetLaserPower,
+    LaserPowerSet,
     CenterMaskPos,
     CheckLogging,
     ConfirmCenterMask,
@@ -129,6 +130,9 @@ from lumi.contracts.payloads.experiment import (
     RheedGunResult,
     RheedSearch,
     RheedOn,
+    RheedStandby,
+    RheedStandbyInfo,
+    SetStorageFrameInterval,
     PageInfo,
     PendingConfirmation,
     PendingStatus,
@@ -434,6 +438,7 @@ class ExperimentHandler:
             center_mask_pos=self.pld_config.center_mask_pos,
             sequence=self._sequence_run,
             rheed_search=self._rheed_search(),
+            rheed_standby=self._rheed_standby(),
             rheed_boxes=dict(self._agent_boxes),
         )
 
@@ -450,8 +455,13 @@ class ExperimentHandler:
             pending_confirmation=self._pending, current_task=self._current_task,
             task_result=task_result, finished_task=finished_task,
             rheed_search=self._rheed_search(),
+            rheed_standby=self._rheed_standby(),
             rheed_boxes=dict(self._agent_boxes),
         ))
+
+    def _rheed_standby(self) -> RheedStandbyInfo | None:
+        view = self.manager.rheed_gun.standby_view if self.manager is not None else None
+        return RheedStandbyInfo(**view) if view is not None else None
 
     def _rheed_search(self) -> RheedSearch | None:
         view = self.manager.rheed_gun.search_view() if self.manager is not None else None
@@ -1042,6 +1052,12 @@ class ExperimentHandler:
     async def finish_rheed_on(self, req: FinishRheedOn) -> RheedGunResult:
         return await self._rheed_op(self.manager.rheed_finish(req.filament_ma))
 
+    async def rheed_standby(self, req: RheedStandby) -> RheedGunResult:
+        return await self._rheed_op(self.manager.rheed_standby(req.filament_ma))
+
+    async def rheed_resume(self, req: Empty) -> RheedGunResult:
+        return await self._rheed_op(self.manager.rheed_resume())
+
     async def rheed_off(self, req: Empty) -> RheedGunResult:
         return await self._rheed_op(self.manager.rheed_off())
 
@@ -1210,9 +1226,18 @@ class ExperimentHandler:
             save_frame=req.save_frame, save_ai=req.save_ai, save_log=req.save_log,
             save_integration=req.save_integration, force_rewrite=req.force_rewrite,
             rheed_energy_kev=req.rheed_energy_kev, note=req.note,
-            operator=req.operator or current_actor.get(),
+            operator=req.operator or current_actor.get(), frame_interval_s=req.frame_interval_s,
         )
         return StorageResult(**result)
+
+    async def pause_storage(self, req: Empty) -> StorageResult:
+        return StorageResult(**await self.manager.pause_storage())
+
+    async def resume_storage(self, req: Empty) -> StorageResult:
+        return StorageResult(**await self.manager.resume_storage())
+
+    async def set_storage_frame_interval(self, req: SetStorageFrameInterval) -> StorageResult:
+        return StorageResult(**await self.manager.set_storage_frame_interval(req.interval_s))
 
     async def end_storage(self, req: EndStorage) -> StorageResult:
         result = await self.manager.end_storage(req.is_dryrun)
@@ -1367,7 +1392,7 @@ class ExperimentHandler:
     # --- growth --------------------------------------------------------------------
 
     @staticmethod
-    def _growth_info(row, *, layers=(), trains=(), recordings=()) -> GrowthInfo:
+    def _growth_info(row, *, layers=(), trains=(), recordings=(), n_trains=None) -> GrowthInfo:
         g = dict(row)
         request = _loads(g.get("request"))
         layer_infos = [GrowthLayerInfo(**{k: v for k, v in l.items() if k in GrowthLayerInfo.model_fields},
@@ -1382,6 +1407,7 @@ class ExperimentHandler:
             total_pulses=sum(l.num_pulse for l in layer_infos),
             recordings=[r if isinstance(r, str) else r["record_name"] for r in recordings],
             layers=layer_infos,
+            n_trains=len(trains) if n_trains is None else n_trains,
             trains=[GrowthTrainInfo(**{k: (bool(v) if k == "ok" else v) for k, v in t.items()
                                        if k in GrowthTrainInfo.model_fields and v is not None})
                     for t in trains],
@@ -1401,7 +1427,8 @@ class ExperimentHandler:
         more = await self.growth_db.growth_summaries([r["growth_id"] for r in rows])
         return GrowthList(
             growths=[self._growth_info(r, layers=more[r["growth_id"]]["layers"],
-                                       recordings=more[r["growth_id"]]["recordings"]) for r in rows],
+                                       recordings=more[r["growth_id"]]["recordings"],
+                                       n_trains=more[r["growth_id"]]["n_trains"]) for r in rows],
             page=await self._page("growth", req, **filters),
         )
 
@@ -1734,12 +1761,14 @@ class ExperimentHandler:
 
     # --- gated: laser pulse energy --------------------------------------------------------
 
-    async def begin_set_laser_power(self, req: BeginSetLaserPower) -> Ack:
+    async def begin_set_laser_power(self, req: BeginSetLaserPower) -> LaserPowerSet:
         async with self._moving("begin_set_laser_power"):
             already_satisfied, _ = await self.manager.begin_set_laser_power(req.laser_power, req.force)
         if not already_satisfied:
-            await self._set_pending("laser_power", f"Set the laser pulse energy to {req.laser_power:.1f} mJ and read the energy meter at the exit port")
-        return Ack()
+            what = f"Set the laser pulse energy to {req.laser_power:.1f} mJ and read the energy meter at the exit port"
+            await self._set_pending("laser_power", what)
+            return LaserPowerSet(message=f"waiting for the meter: {what}", pending=True)
+        return LaserPowerSet(message=self.manager.laser_power_note)
 
     async def set_laser_energy(self, req: SetLaserEnergy) -> LaserSettings:
         async with self._moving("set_laser_energy"):

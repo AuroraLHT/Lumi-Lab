@@ -17,13 +17,13 @@ publishes into.
 1. **The same code on both machines.** The RHEED gun, agent boxes and pld target
    names are on `rheed-ops` (PR #38, on top of #36 and #37), not yet on `main`.
    Merge them, or check out the same commit on both machines. Both launchers
-   print the contract hash; the two must match (now `1cca6f749890c70d`).
+   print the contract hash; the two must match (now `3119664f367ed372`).
 2. **The Deck built for the same contract.** The browser client is generated
    from the contract. A mismatch gives wrong or refused ops at runtime, not a
    startup error.
 3. **pld-service on the lab PC:**
    - It must be at REA's 98146c6 or later, and 0a3b850 or later for
-     `zero_sample` (Lumi vendors REA's proto at db57676):
+     `zero_sample` (Lumi vendors REA's proto at 68b9faf):
      - Before c7de330 it lacks `GetSettings` and `Motion.sample_too_low`, and
        target lookups (`show_available_targets`, `get_current_target`, and each
        layer's material) fail.
@@ -34,6 +34,14 @@ publishes into.
        and sample angles are the PLC's raw ones.
      - Before 5cf0270 the bypass valve counts motor steps (firmware 2.1), not the
        valve steps Lumi's bypass ops describe.
+     - Before 7b06047 the high regime runs to 1 Torr with the bypass valve left
+       alone, and `bypass_band_state` is empty. Lumi's pressure wait then ends on
+       the reading alone, as before. With 7b06047 setpoints above 1e-1 Torr are
+       refused.
+     - Before 503630a a close-band setpoint on a 2.14-ca board with no close end
+       set (MK) fails the turn: MFC1 to 0 and pressure control off. From 503630a it
+       is a warning ("valve not turned to close: no close end set (MK)") and
+       control stays on. The lab board has its close end at -18209.
    - Its `target_names` section must list what is really in slots A–F. Lumi
      names every layer from it, and PLDconfig.ini is no longer read.
    - Its `[rheed]` caps (filament 2200 mA, HV 28 kV) take effect at its next

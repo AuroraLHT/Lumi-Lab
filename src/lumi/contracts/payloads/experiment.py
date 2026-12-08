@@ -29,6 +29,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from uuid import uuid4
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from lumi.contracts.payloads.pld import LASER_RATE_MAX_HZ
 
@@ -76,6 +78,18 @@ class FinishedTask(BaseModel):
     finished_at: float
 
 
+class RheedStandbyInfo(BaseModel):
+    """The RHEED gun in standby (rheed_standby): what a UI shows with Resume."""
+
+    filament_ma: float
+    emission_ua: float | None = None
+    #: The working filament current rheed_resume returns to, and its emission then.
+    working_ma: float | None = None
+    working_emission_ua: float | None = None
+    #: Epoch s it went to standby.
+    since: float
+
+
 class RheedSearch(BaseModel):
     """rheed_on's open emission search, whoever judges it: what a UI shows with Stop
     here (finish_rheed_on at a step) and Abort (rheed_off)."""
@@ -118,6 +132,8 @@ class TaskEvent(BaseModel):
     #: already None by then.
     finished_task: CurrentTask | None = None
     rheed_search: RheedSearch | None = None
+    #: The RHEED gun's standby (rheed_standby), else None: full as of this event.
+    rheed_standby: RheedStandbyInfo | None = None
     #: The RHEED boxes agents drew (ids from 1000): the full set as of this event.
     rheed_boxes: dict[int, RheedBoxInfo] = Field(default_factory=dict)
 
@@ -378,7 +394,9 @@ class GrowthTrainInfo(BaseModel):
     kind: str = Field("deposition", description="deposition (shutter away, part of a layer) or "
                                                 "preablation (shutter in front)")
     layer_id: int | None = None
-    step_id: int | None = Field(None, description="The journal step of the op that fired it")
+    step_id: int | None = Field(None, description="The journal step of the op that fired it; None for a "
+                                                  "sequence's trains (the run fired them: see the growth's "
+                                                  "run_id, and each layer's sequence_layer step)")
     target_id: str | None = None
     material: str | None = None
     pulses_requested: int | None = None
@@ -466,7 +484,9 @@ class GrowthInfo(BaseModel):
     state: str = "active"
     recordings: list[str] = Field(default_factory=list, description="Recording names (storage finds them)")
     layers: list[GrowthLayerInfo] = Field(default_factory=list)
-    trains: list[GrowthTrainInfo] = Field(default_factory=list, description="get_growth only")
+    n_trains: int = Field(0, description="Laser trains in it, pre-ablations included")
+    trains: list[GrowthTrainInfo] = Field(
+        default_factory=list, description="get_growth only: list_growths leaves it empty (see n_trains)")
 
 
 class GrowthList(BaseModel):
@@ -724,6 +744,12 @@ class FinishRheedOn(BaseModel):
         None, description="The filament current to stay at: one of the tried steps; None = where it is")
 
 
+class RheedStandby(BaseModel):
+    filament_ma: float | None = Field(
+        None, description="The standby filament current, mA, within 1000..1500; None = step down from "
+                          "1500 mA, 50 mA at a time, until the emission is at most 2 uA")
+
+
 class RheedGunResult(BaseModel):
     message: str
     #: The gun's readbacks at the end (filament_ma, hv_kv, emission_ua, focus_ma, x_ma, y_ma, on flags).
@@ -740,6 +766,9 @@ class RheedGunResult(BaseModel):
     searching: bool = False
     #: Who judges (judged) the search: agent, person or rule.
     judge: str | None = None
+    #: rheed_standby: the standby (filament_ma, emission_ua, working_ma,
+    #: working_emission_ua, since); None after rheed_resume.
+    standby: dict | None = None
 
 
 class AddRheedBox(BaseModel):
@@ -813,7 +842,7 @@ class SetMfcControl(BaseModel):
 
 
 class SetPressureSetpoint(BaseModel):
-    #: Torr. pld-service picks the regime from it (<= 2e-4 low, 3e-3..1 high).
+    #: Torr. pld-service picks the regime from it (<= 2e-4 low, 3e-3..1e-1 high).
     pressure: float
     #: Return only once control regulates within `tolerance` of it (a regime switch and
     #: the settling can take minutes), else as soon as pld-service has taken it.
@@ -839,6 +868,10 @@ class PressureControlResult(BaseModel):
     gauge: str = ""
     #: pld-service's pressure_mode, e.g. "switching to high" or "high (PID)".
     mode: str = ""
+    #: High regime: the bypass valve's band (open, middle, close) and what it is doing,
+    #: e.g. "turning to close (PID on 2e-02 Torr)" or "steady at close"; "" when not in use.
+    bypass_band: str = ""
+    bypass_band_state: str = ""
     #: The control gauge's reading, Torr.
     reading: float | None = None
     #: pld-service's reply: what it did, e.g. the regime switch's plan.
@@ -866,6 +899,15 @@ class StartStorage(BaseModel):
     #: identity, as the journal records it).
     note: str | None = Field(default=None, max_length=4000)
     operator: str | None = Field(default=None, max_length=200)
+    #: Time-lapse from the start: a frame kept every this many seconds; 0 = all
+    #: (up to 5 fps). set_storage_frame_interval changes it during the recording.
+    frame_interval_s: float = Field(default=0.0, ge=0, le=3600)
+
+
+class SetStorageFrameInterval(BaseModel):
+    interval_s: float = Field(
+        ge=0, le=3600, description="Keep one RHEED frame every this many seconds (e.g. 600 = one "
+                                   "every 10 min during a long wait); 0 = every frame again")
 
 
 class StorageResult(BaseModel):
@@ -883,7 +925,8 @@ class EndStorage(BaseModel):
 class FinishExperimentRecord(BaseModel):
     substrate_id: int
     project_id: int
-    experiment_uuid: str
+    experiment_uuid: str = Field(default_factory=lambda: str(uuid4()),
+                                 description="A new unique id for this row; left out, the driver makes one")
     temperature: float
     pressure: float
     laser_power: float = Field(..., description="Laser pulse energy at the exit port, mJ (named laser_power for the database)")
@@ -991,6 +1034,15 @@ class Anneal(BaseModel):
 class BeginSetLaserPower(BaseModel):
     laser_power: float = Field(..., description="Laser pulse energy at the exit port, mJ (named laser_power for the database)")
     force: bool = False
+
+
+class LaserPowerSet(BaseModel):
+    """What begin_set_laser_power did."""
+
+    ok: bool = True
+    message: str = Field("", description="Set (excimer energy and the test it came from), skipped "
+                                         "(already set from today's test), or waiting for the meter")
+    pending: bool = Field(False, description="A `laser_power` confirmation is open (legacy MI mode)")
 
 
 class ConfirmLaserPower(BaseModel):
@@ -1352,6 +1404,8 @@ class ExperimentReadout(BaseModel):
     sequence: SequenceRun | None = None
     #: rheed_on's emission search while it is open (judge agent or person), else None.
     rheed_search: RheedSearch | None = None
+    #: The RHEED gun in standby (rheed_standby until rheed_resume or rheed_off), else None.
+    rheed_standby: RheedStandbyInfo | None = None
     #: The RHEED boxes agents drew (add_rheed_box; ids from 1000), with their labels:
     #: the experiment node's record, checked against rheed.integrator at every
     #: add/remove and every few seconds, and re-registered there after a rheed node
@@ -1427,7 +1481,10 @@ class LayerInfo(BaseModel):
     material: str | None = None
     num_pulse: int | None = None
     step_id: int | None = None
-    started_at: float | None = None
+    started_at: float | None = Field(
+        None, description="When its step started: the perform_deposition task (before the shutter and "
+                          "fire), or a sequence layer's first fire. The growth layer's started_at is "
+                          "always the first fire")
     started_at_iso: str | None = None
     is_dryrun: bool = False
     growth_id: int | None = Field(None, description="The growth it is a layer of (get_growth)")
@@ -1701,6 +1758,7 @@ class RetireSnapshot(BaseModel):
 
 
 __all__ = [
+    "LaserPowerSet",
     # Re-exported from .chamber: the driver's chamber-read ops answer with the same
     # LogEntry the chamber contract defines rather than a near-copy of it.
     "LogEntry",

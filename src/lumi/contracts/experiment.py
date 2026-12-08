@@ -34,6 +34,8 @@ from .payloads.experiment import (
     RheedBoxResult,
     RheedGunResult,
     RheedOn,
+    RheedStandby,
+    SetStorageFrameInterval,
     ConfirmLaserTest,
     LaserTest,
     LaserTestList,
@@ -53,6 +55,7 @@ from .payloads.experiment import (
     AttachMeasurementFile,
     AutoAlignMaskCenter,
     BeginSetLaserPower,
+    LaserPowerSet,
     CenterMaskPos,
     CheckLogging,
     CheckMiMode,
@@ -436,6 +439,29 @@ DRIVER = Capability(
                "(one of the tried steps; left out, where it is), then focus and "
                "deflection. With judge person, at the step the person named.",
            journal=True, timeout_s=300.0),
+        Op("rheed_standby", RheedStandby, RheedGunResult,
+           doc="Spare the RHEED filament during a long gap with nothing to watch (pld driver "
+               "only): HV, focus and deflection stay on and the filament comes down into "
+               "1000..1500 mA, so the emission drops to about 1-2 uA. With filament_ma it "
+               "goes there; without, it steps down from 1500 mA, 50 mA at a time, until the "
+               "emission is at most 2 uA (1000 mA at the lowest; the message says if it is "
+               "still above). If the emission is already at most 2 uA at 1500 mA it stops "
+               "there (the twin's gun reads ~0.03 uA there; 1-2 uA is the lab gun). It "
+               "blocks while the filament ramps (pld-service 30 mA/s, ~20 s). When to use "
+               "it: a gap of more than ~5 min with nothing to watch (waiting on a person, "
+               "a long ramp or anneal). The working current is kept for rheed_resume; called again "
+               "in standby it only moves the standby current. Refused while the gun is not "
+               "on or an emission search is open; rheed_on is refused in standby. Added "
+               "to the recording as a rheed_standby event. Yours or the operator's call: "
+               "nothing puts the gun in standby by itself.",
+           journal=True, timeout_s=600.0),
+        Op("rheed_resume", Empty, RheedGunResult,
+           doc="Back from rheed_standby: the filament to the working current it had, then "
+               "the emission (and RHEED intensity) read there, beside the emission before "
+               "standby. The beam returns as the filament rises (pld-service ramps 30 "
+               "mA/s, so it blocks ~15-20 s), so resume a minute before the next fire. A "
+               "rheed_resume event in the recording.",
+           journal=True, timeout_s=360.0),
         Op("rheed_off", Empty, RheedGunResult,
            doc="Switch the RHEED gun's HV and filament off, ramped (pld-service's "
                "rheed_all_off_gentle; pld driver only): about two minutes from full. "
@@ -495,14 +521,20 @@ DRIVER = Capability(
         Op("set_pressure_setpoint", SetPressureSetpoint, PressureControlResult,
            doc="The chamber pressure in Torr. Under pld-service it is refused while "
                "pressure control is off: set_pressure_control(on=True) first. The "
-               "setpoint picks the regime (<= 2e-4 low, 3e-3..1 high; between is "
-               "refused). In the regime control is in, it retargets at once. Otherwise "
+               "setpoint picks the regime (<= 2e-4 low, 3e-3..1e-1 high; between and "
+               "above is refused). In the regime control is in, it retargets at once. Otherwise "
                "pld-service switches to the regime first, skipping any step already "
                "done: MV11 open; to high: MFC1 0, IG1 off, 10 s, MV10 closed; to low: "
                "MFC1 0, CDG10 below 3e-3, MV10 open, 10 s, IG1 on (if safe); a closed "
                "CV301 is opened first. Control then regulates (state `switching`, then "
-               "`regulating`). wait=true returns once regulating within `tolerance` of "
-               "it, and fails if control stops or the setpoint changes meanwhile. "
+               "`regulating`). In the high regime pld-service turns the bypass valve "
+               "to the setpoint's band (open to 1e-2, middle to 3e-2, close to 1e-1), "
+               "holding the lower of the old and new setpoints while it turns; a failed "
+               "turn switches control off. wait=true returns once regulating within "
+               "`tolerance` of it with the valve steady (bypass_band_state), and fails if control stops or the setpoint changes meanwhile, "
+               "or within ~5 s if the valve cannot turn ('valve not turned to <band>: <why>'; control then stays on). "
+               "A band turn plus settling takes ~2 min (more than some MCP clients wait for "
+               "one call: they move it to the background; the op goes on). "
                "Under --use-legacy-mi-mode on the real chamber a person sets it by "
                "hand: a `pressure` pending confirmation, resolved with confirm. Read "
                "it back with get_current_pressure before heating or growing.",
@@ -517,6 +549,23 @@ DRIVER = Capability(
                "force=true overrides.", journal=True),
         Op("start_storage", StartStorage, StorageResult, journal=True),
         Op("end_storage", EndStorage, StorageResult, journal=True),
+        Op("pause_storage", Empty, StorageResult, journal=True,
+           doc="Pause the recording without ending it: no RHEED frames, detections or "
+               "integrations are kept until resume_storage, while events and the chamber "
+               "log go on (the timeline stays whole). For a stretch with nothing to watch; "
+               "the growth goes on. Marked in the recording (recording_paused). A frame "
+               "interval set before stays set through pause and resume."),
+        Op("resume_storage", Empty, StorageResult, journal=True,
+           doc="Keep everything again after pause_storage (recording_resumed)."),
+        Op("set_storage_frame_interval", SetStorageFrameInterval, StorageResult, journal=True,
+           doc="Time-lapse for the recording in progress: keep one RHEED frame every "
+               "interval_s seconds (from a few s up to 600 = one every 10 min) during a long "
+               "wait, then 0 for every frame again before the next fire (every frame = up "
+               "to storage's 5 fps, not the camera's rate). It stays set through "
+               "pause_storage/resume_storage. Integrations, the "
+               "log and events keep their full rate, so the analysis lines the sparse frames "
+               "up with them. Marked in the recording (frame_interval). start_storage takes "
+               "frame_interval_s to start in time-lapse."),
         Op("finish_experiment_record", FinishExperimentRecord, ExperimentRecordId, journal=True,
            doc="Write the older experiment row for a deposition, with the conditions given. "
                "The growth record itself (list_growths) is written by the driver as it fires "
@@ -577,13 +626,13 @@ DRIVER = Capability(
                "interrupt a PASCAL command.", journal=True, timeout_s=60.0),
 
         # --- gated: laser pulse energy (unread physical meter)
-        Op("begin_set_laser_power", BeginSetLaserPower, Ack,
+        Op("begin_set_laser_power", BeginSetLaserPower, LaserPowerSet,
            doc="Set the laser pulse energy at the meter, `laser_power` in mJ (the name is "
                "historical). Under pld-service no one reads the meter: the excimer runs in "
                "energy mode at laser_power divided by today's laser test ratio (meter / "
                "source), and no confirmation is raised. Refused when there was no laser "
                "test today: run begin_laser_test first. Skipped when this energy is "
-               "already set from today's test (force=true sets it again). "
+               "already set from today's test (force=true sets it again); the reply's message says which. "
                "Under --use-legacy-mi-mode: closes the sample shutter, turns the carousel "
                "to Clear and raises a `laser_power` confirmation for the person reading "
                "the meter; call nothing else until confirm_laser_power.",

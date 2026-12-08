@@ -42,7 +42,7 @@ from math import floor
 from lumi.contracts.payloads.chamber import SectionQuery
 from lumi.contracts.payloads.experiment import MaskAlignPass, MaskAlignResult, MaskSweepPoint
 from lumi.contracts.payloads.fiducial import MASK_CENTER_ROLE
-from lumi.contracts.payloads.storage import RecordingEventIn, StorageRequest
+from lumi.contracts.payloads.storage import FrameInterval, RecordingEventIn, StorageRequest
 from lumi.experiment.db import GrowthDB, column as _column, to_epoch, to_iso, utc_now
 from lumi.experiment.growth import GrowthRecorder
 from lumi.experiment.mask_align import locate_slit
@@ -78,6 +78,9 @@ LASER_TEST_RATE_HZ = 1.0
 LASER_TEST_POLL_S = 1.0
 #: How often set_pressure_setpoint's wait reads the pressure.
 PRESSURE_POLL_S = 1.0
+#: After storage fails to take an event, how long the driver stops sending events to
+#: recordings it did not start (so a missing storage node does not slow every op).
+STORAGE_RETRY_S = 60.0
 # An accepted setpoint that needs no regime switch starts control at once, but the state
 # may still read "armed" until pld-service's next poll cycle publishes it.
 PRESSURE_SETTLE_S = 5.0
@@ -354,6 +357,10 @@ class BaseExperimentManager:
         #: The recording this driver started and has not ended, or None.
         self.recording_name: str | None = None
         self.record_uuid: str | None = None
+        # After a failed event send, when to try storage again (see add_recording_event).
+        self._storage_quiet_until = -math.inf
+        #: What the last begin_set_laser_power did, for its reply.
+        self.laser_power_note = ""
         # Stashed between begin_set_laser_power() and confirm_laser_power().
         self._pending_laser_power: float | None = None
         #: The excimer energy and meter/source ratio begin_set_laser_power set the
@@ -492,11 +499,11 @@ class BaseExperimentManager:
 
     async def finish_substrate(self) -> None:
         await self._finish_position()
-        await self.growth.sample_changed()
+        await self.growth.sample_changed("finish_substrate")
 
     async def finish_current_pixel(self) -> None:
         await self._finish_position()
-        await self.growth.sample_changed()
+        await self.growth.sample_changed("finish_current_pixel")
 
     async def _finish_position(self) -> None:
         """Retire the current position and mark its sample grown.
@@ -925,25 +932,59 @@ class BaseExperimentManager:
             setpoint = None
         return {"state": gas.pressure_control_state, "setpoint": setpoint,
                 "gauge": gas.pressure_gauge, "mode": gas.pressure_mode,
+                "bypass_band": gas.bypass_band, "bypass_band_state": gas.bypass_band_state,
                 "reading": reading, "message": message}
+
+    async def _pressure_off_reason(self, since: float) -> str:
+        """Why pld-service switched pressure control off (a failed bypass turn, an
+        interlock): its latest interlock event since `since`, "" if none or unreadable
+        (DRY-FULL-04: the reason was only in recent_events)."""
+        try:
+            events = await self.chamber.recent_events(limit=50)
+        except Exception:
+            return ""
+        hits = [e for e in events if e.kind == "interlock" and e.time >= since - 1.0]
+        return hits[-1].message if hits else ""
 
     async def _wait_for_pressure(self, torr: float, tolerance: float, timeout_s: float,
                                  message: str) -> dict:
         deadline = time.monotonic() + timeout_s
+        started = time.time()
+        stuck_since = None  # when "valve not turned" was first seen in a row
         while True:
             result = await self._pressure_result(message)
             state, setpoint, reading = result["state"], result["setpoint"], result["reading"]
             if state in ("off", "armed"):
+                why = await self._pressure_off_reason(started)
                 raise RuntimeError(f"pressure control stopped ({state}) before reaching "
-                                   f"{torr:.3g} Torr: the reading is {reading}")
+                                   f"{torr:.3g} Torr: the reading is {reading}"
+                                   + (f"; pld-service: {why}" if why else ""))
             if setpoint is None or not math.isclose(setpoint, torr, rel_tol=1e-6):
                 raise RuntimeError(f"the setpoint changed to {setpoint} while waiting for {torr:.3g} Torr")
-            if state == "regulating" and reading and abs(reading / torr - 1) <= tolerance:
+            # With the bypass valve turned by band, the pressure first holds the lower
+            # setpoint while the valve turns: reached only once the valve is steady.
+            band_state = result["bypass_band_state"]
+            if (state == "regulating" and reading and abs(reading / torr - 1) <= tolerance
+                    and (not band_state or band_state.startswith("steady"))):
                 return result
+            # The valve cannot move (motion off, not homed, Motor Stop...): pld-service keeps
+            # the PID on with the valve where it is, but the band is never reached, so say so
+            # now rather than at the timeout (user, 2026-12-07). Seen for PRESSURE_SETTLE_S in
+            # a row, so a state left over from the previous setpoint does not count.
+            if band_state.startswith("valve not turned"):
+                stuck_since = stuck_since or time.monotonic()
+                if time.monotonic() - stuck_since >= PRESSURE_SETTLE_S:
+                    raise RuntimeError(
+                        f"the bypass {band_state}; pressure control stays on with the valve where it "
+                        f"is (reading {reading}): fix the valve, or switch control off")
+            else:
+                stuck_since = None
             if time.monotonic() > deadline:
                 raise RuntimeError(
                     f"pressure not within {tolerance:.0%} of {torr:.3g} Torr after {timeout_s:g} s "
-                    f"({state}, {result['mode']}, reading {reading}); control is left as it is")
+                    f"({state}, {result['mode']}, reading {reading}"
+                    + (f", bypass valve {band_state}" if band_state else "")
+                    + "); control is left as it is")
             await asyncio.sleep(PRESSURE_POLL_S)
 
     async def start_mi_logging(self, interval_s: int = 1, file_name: str | None = None) -> tuple[str, int]:
@@ -1107,6 +1148,22 @@ class BaseExperimentManager:
     async def rheed_finish(self, filament_ma: float | None = None) -> dict:
         result = await self.rheed_gun.finish(filament_ma)
         await self.add_recording_event("rheed_on", result["message"], result)
+        return result
+
+    async def rheed_standby(self, filament_ma: float | None = None) -> dict:
+        """The filament down between long gaps, HV and optics on (`RheedGun.standby`)."""
+        if self.chamber.driver != "pld":
+            raise RuntimeError("rheed_standby needs pld-service")
+        result = await self.rheed_gun.standby(filament_ma)
+        await self.add_recording_event("rheed_standby", result["message"], result)
+        return result
+
+    async def rheed_resume(self) -> dict:
+        """Back from standby to the working filament current (`RheedGun.resume`)."""
+        if self.chamber.driver != "pld":
+            raise RuntimeError("rheed_resume needs pld-service")
+        result = await self.rheed_gun.resume()
+        await self.add_recording_event("rheed_resume", result["message"], result)
         return result
 
     async def rheed_off(self) -> dict:
@@ -1366,6 +1423,7 @@ class BaseExperimentManager:
         rheed_energy_kev: float | None = None,
         note: str | None = None,
         operator: str | None = None,
+        frame_interval_s: float = 0.0,
     ) -> dict:
         record_uuid = str(uuid.uuid4())
         sample_name = await self._current_sample_name()
@@ -1390,6 +1448,7 @@ class BaseExperimentManager:
             project_name=storage_name, save_frame=save_frame, save_ai=save_ai, save_log=save_log,
             save_integration=save_integration, force_rewrite=force_rewrite,
             rheed_energy_kev=rheed_energy_kev, note=note, operator=operator,
+            frame_interval_s=frame_interval_s,
             context=self.recording_context(sample_name, storage_name, record_uuid,
                                            pyrometer_emissivity=await self.pyrometer_emissivity()),
         ))
@@ -1409,6 +1468,21 @@ class BaseExperimentManager:
             self.recording_name = self.record_uuid = None
             await self.growth.recording_stopped()
         return {"ok": status.ok, "message": status.message}
+
+    async def pause_storage(self) -> dict:
+        """Pause the recording without closing it (storage.pause_recording): no frames,
+        detections or integrations; events and the chamber log go on."""
+        status = await self.storage.pause_recording()
+        return {"ok": status.ok, "message": status.message, "storage_name": self.recording_name}
+
+    async def resume_storage(self) -> dict:
+        status = await self.storage.resume_recording()
+        return {"ok": status.ok, "message": status.message, "storage_name": self.recording_name}
+
+    async def set_storage_frame_interval(self, interval_s: float) -> dict:
+        """Time-lapse: one frame kept every `interval_s` s; 0 = every frame."""
+        status = await self.storage.set_frame_interval(FrameInterval(interval_s=interval_s))
+        return {"ok": status.ok, "message": status.message, "storage_name": self.recording_name}
 
     def recording_context(self, sample_name: str | None, storage_name: str, record_uuid: str,
                           pyrometer_emissivity: float | None = None) -> dict:
@@ -1450,14 +1524,19 @@ class BaseExperimentManager:
         return emissivity if emissivity and emissivity > 0 else None
 
     async def add_recording_event(self, kind: str, message: str = "", detail: dict | None = None) -> None:
-        """Tell the recording in progress what the driver is doing. Best effort: a
-        storage node that does not answer must never stop the experiment."""
-        if self.recording_name is None:
+        """Tell the recording in progress what the driver is doing, whoever started it
+        (this driver, or the Deck on the storage node directly); storage drops the
+        event when nothing records. Best effort: a storage node that does not answer
+        must never stop the experiment, so after a failure the driver stops asking for
+        a while unless the recording is its own."""
+        if self.recording_name is None and time.monotonic() < self._storage_quiet_until:
             return
         try:
             await asyncio.wait_for(self.storage.add_recording_event(
                 RecordingEventIn(kind=kind, message=message, detail=detail or {})), 5.0)
+            self._storage_quiet_until = -math.inf
         except Exception as exc:
+            self._storage_quiet_until = time.monotonic() + STORAGE_RETRY_S
             log.warning("could not add %r to the recording: %s", kind, exc)
 
     async def finish_experiment_record(
@@ -1501,6 +1580,8 @@ class BaseExperimentManager:
         if self.chamber.driver == "pld":
             return await self._set_laser_power_from_test(laser_power, force)
         if not force and self._laser_power_set == laser_power:
+            self.laser_power_note = (f"skipped: {laser_power:.1f} mJ was already confirmed "
+                                     f"(meter read {self._laser_power_real}); force=true asks again")
             return True, self._laser_power_real
 
         await self.chamber.sample_shutter(False)
@@ -1539,6 +1620,9 @@ class BaseExperimentManager:
                 f"excimer at {LASER_TEST_KV:g} kV into the meter), then set the energy")
         ratio = test["ratio"]
         if not force and self._laser_power_set == laser_power and self._laser_meter_ratio == ratio:
+            self.laser_power_note = (f"skipped: {laser_power:.1f} mJ at the meter is already set "
+                                     f"(excimer {self._laser_source_energy or float('nan'):.1f} mJ, ratio {ratio:.3f} from "
+                                     f"laser test {test['test_id']}); force=true sets it again")
             return True, None
         source = laser_power / ratio
         await self.set_laser_energy(source)
@@ -1547,6 +1631,7 @@ class BaseExperimentManager:
         message = (f"{laser_power:.1f} mJ at the meter: excimer energy mode at {source:.1f} mJ "
                    f"(ratio {ratio:.3f} from laser test {test['test_id']})")
         log.info("laser energy: %s", message)
+        self.laser_power_note = f"set: {message}"
         await self.add_recording_event("laser_energy", message, {
             "meter_mj": laser_power, "source_mj": source, "ratio": ratio, "test_id": test["test_id"]})
         return True, None

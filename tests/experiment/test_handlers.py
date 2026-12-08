@@ -147,17 +147,36 @@ class FakeStorage:
     def __init__(self) -> None:
         self.requests: list = []
         self.events: list = []
+        self.recording = False  # like the storage node: events only land in a recording
+        self.asked = 0
 
     async def start_recording(self, req) -> StorageStatus:
         self.requests.append(req)
+        self.recording = True
         return StorageStatus(ok=True, message="", project_name=req.project_name, path="/tmp/fake.hdf5")
 
     async def stop_recording(self) -> StorageStatus:
+        self.recording = False
         return StorageStatus(ok=True, message="")
 
     async def add_recording_event(self, req) -> StorageStatus:
+        self.asked += 1
+        if not self.recording:
+            return StorageStatus(ok=False, message="not recording")
         self.events.append(req)
         return StorageStatus(ok=True, message="")
+
+    async def pause_recording(self) -> StorageStatus:
+        self.events.append("paused")
+        return StorageStatus(ok=True, message="paused")
+
+    async def resume_recording(self) -> StorageStatus:
+        self.events.append("resumed")
+        return StorageStatus(ok=True, message="resumed")
+
+    async def set_frame_interval(self, req) -> StorageStatus:
+        self.events.append(("interval", req.interval_s))
+        return StorageStatus(ok=True, message=f"keeping a frame every {req.interval_s:g} s")
 
 
 @pytest.fixture
@@ -721,7 +740,40 @@ async def test_a_recording_carries_the_experiment_and_hears_about_its_tasks(hand
     assert not handler.readout().is_recording
     await handler.to_temperature(ToTemperature(temperature=200, ramp_rate=10))
     await asyncio.sleep(0.05)
-    assert len(storage.events) == 2  # nothing recording: nothing sent
+    assert len(storage.events) == 2  # nothing recording: storage keeps nothing
+
+
+async def test_a_recording_started_on_storage_still_hears_the_driver(handler):
+    """The Deck can start a recording on the storage node itself; the driver's events
+    (here the gun's standby) still go into it."""
+    storage = handler.manager.storage
+    storage.recording = True  # started elsewhere: the driver has no recording_name
+    assert handler.manager.recording_name is None
+    await handler.manager.add_recording_event("rheed_standby", "1500 mA", {"filament_ma": 1500})
+    await handler.manager.add_recording_event("rheed_resume", "back", {})
+    assert [e.kind for e in storage.events] == ["rheed_standby", "rheed_resume"]
+
+
+async def test_a_storage_node_that_fails_is_left_alone_for_a_while(handler, monkeypatch):
+    """With no recording of its own, the driver stops sending events for STORAGE_RETRY_S
+    after storage fails, so a missing storage node does not slow every op."""
+    from lumi.experiment import manager as mgr
+
+    storage = handler.manager.storage
+    clock = [1000.0]
+    monkeypatch.setattr(mgr.time, "monotonic", lambda: clock[0])
+
+    async def broken(req):
+        storage.asked += 1
+        raise TimeoutError("storage is down")
+
+    monkeypatch.setattr(storage, "add_recording_event", broken)
+    await handler.manager.add_recording_event("note", "a")
+    await handler.manager.add_recording_event("note", "b")
+    assert storage.asked == 1
+    clock[0] += mgr.STORAGE_RETRY_S + 1
+    await handler.manager.add_recording_event("note", "c")
+    assert storage.asked == 2
 
 
 async def test_start_storage_registers_its_project(handler):
@@ -747,6 +799,19 @@ async def test_start_storage_falls_back_to_project_name_with_no_sample_loaded(ha
     result = await handler.start_storage(StartStorage(project_name="demo"))
 
     assert result.storage_name == f"demo_{result.record_uuid}"
+
+
+async def test_a_recording_pauses_and_goes_time_lapse_through_the_experiment_ops(handler):
+    from lumi.contracts.payloads.experiment import SetStorageFrameInterval, StartStorage
+
+    storage = handler.manager.storage
+    started = await handler.start_storage(StartStorage(project_name="demo", frame_interval_s=30))
+    assert storage.requests[-1].frame_interval_s == 30
+    assert (await handler.pause_storage(Empty())).ok
+    assert (await handler.resume_storage(Empty())).ok
+    result = await handler.set_storage_frame_interval(SetStorageFrameInterval(interval_s=600))
+    assert result.ok and result.storage_name == started.storage_name
+    assert storage.events[-3:] == ["paused", "resumed", ("interval", 600.0)]
 
 
 # --- bookkeeping corrections ---------------------------------------------------
@@ -1463,6 +1528,28 @@ async def test_rheed_on_by_a_person_is_a_pending_confirmation_until_finished(han
     with pytest.raises(RuntimeError, match="focus step"):
         await handler.finish_rheed_on(FinishRheedOn())
     assert handler._pending is None and handler.readout().rheed_search is None
+
+
+async def test_the_gun_standby_is_on_the_state_and_the_update_stream(handler):
+    # What the Deck shows with Resume, also after a reload.
+    from lumi.contracts.payloads.experiment import RheedOn, RheedStandby
+    from lumi.experiment.rheed_gun import RheedGun
+    from test_rheed_gun import FAST, StandbyGun
+
+    gun = StandbyGun()
+    handler.manager.chamber = gun
+    handler.manager.rheed_gun = RheedGun(gun, FAST)
+    await handler.rheed_on(RheedOn(judge="rule"))
+    result = await handler.rheed_standby(RheedStandby())
+    standby = handler.readout().rheed_standby
+    assert standby is not None and standby.filament_ma == 1400 and standby.working_ma == 1950
+    assert result.standby["filament_ma"] == 1400
+    event = None
+    while (nxt := await handler.next_update()) is not None:
+        event = nxt
+    assert event.rheed_standby == standby
+    await handler.rheed_resume(Empty())
+    assert handler.readout().rheed_standby is None and gun.r.filament_set_ma == 1950
 
 
 async def test_rheed_on_by_the_agent_asks_no_confirmation(handler):

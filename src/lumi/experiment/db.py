@@ -1852,8 +1852,13 @@ class GrowthDB:
                 VALUES (?, (SELECT COUNT(*) FROM growth_train WHERE growth_id = ?),
                         {', '.join('?' * len(columns))})""",
             (growth_id, growth_id, *(t.get(c) for c in columns)))
+        train_id = cursor.lastrowid
+        if t.get("started_at") is not None:
+            # A held pre-ablation fired before the growth opened: the growth starts with it.
+            await self.conn.execute("UPDATE growth SET started_at = ? WHERE growth_id = ? AND started_at > ?",
+                                    (t["started_at"], growth_id, t["started_at"]))
         await self.conn.commit()
-        return cursor.lastrowid, layer_id
+        return train_id, layer_id
 
     async def set_layer_step(self, layer_id: int, step_id: int) -> None:
         await self.conn.execute("UPDATE growth_layer SET step_id = ? WHERE layer_id = ?", (step_id, layer_id))
@@ -1886,11 +1891,12 @@ class GrowthDB:
         return growth
 
     async def growth_summaries(self, growth_ids: list[int]) -> dict[int, dict]:
-        """Per growth: its layers (seq, material, pulses) and recording names, for a listing."""
+        """Per growth: its layers (seq, material, pulses), recording names and number of
+        trains, for a listing."""
         if not growth_ids:
             return {}
         marks = ", ".join("?" * len(growth_ids))
-        out: dict[int, dict] = {g: {"layers": [], "recordings": []} for g in growth_ids}
+        out: dict[int, dict] = {g: {"layers": [], "recordings": [], "n_trains": 0} for g in growth_ids}
         async with self.conn.execute(
             f"SELECT * FROM growth_layer WHERE growth_id IN ({marks}) ORDER BY growth_id, seq", growth_ids
         ) as cursor:
@@ -1902,6 +1908,12 @@ class GrowthDB:
         ) as cursor:
             for r in await cursor.fetchall():
                 out[r["growth_id"]]["recordings"].append(r["record_name"])
+        async with self.conn.execute(
+            f"SELECT growth_id, COUNT(*) FROM growth_train WHERE growth_id IN ({marks}) GROUP BY growth_id",
+            growth_ids
+        ) as cursor:
+            for r in await cursor.fetchall():
+                out[r[0]]["n_trains"] = r[1]
         return out
 
     async def growth_ids_for_recording(self, record_name: str) -> list[int]:
