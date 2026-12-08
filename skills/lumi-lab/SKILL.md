@@ -136,7 +136,9 @@ setpoint's band: open up to 1e-2, middle up to 3e-2, close up to 1e-1.
 `chamber_state.gas.bypass_band_state` reads "turning to <band> (PID on <h> Torr)" (the PID
 holds the lower of the old and new setpoints while the valve moves), then "settling at",
 then "steady at <band>"; the wait ends only at "steady", about 2 minutes for a band
-change. Manual bypass moves are refused while it does this. If it reads "valve not
+change. The turn homes the valve itself (it starts with a full open), so the valve
+needs no homing first. Manual bypass moves are refused while it does this. In the close
+band the close switch often latches `close_alarm`: a warning only, never stop on it. If it reads "valve not
 turned to <band>: <why>", the valve cannot move: control stays on with the valve where it
 is, and the wait fails within seconds. Tell the person the reason; do not retry. A turn
 that fails part way switches control off with MFC1 at 0, and the wait's error gives
@@ -213,14 +215,18 @@ What applies to both:
 - **[thumb]** Long gaps: when nothing will change for more than ~5 minutes (between
   layers, a long anneal, waiting on a person), spare the RHEED filament and the disk
   without ending the recording or the growth:
-  1. `set_storage_frame_interval` (e.g. 60–600 s) for a slow time-lapse, or
-     `pause_storage` when there is nothing to see at all. Events and the chamber log
+  1. Close the sample shutter if the gap is between layers. Then
+     `set_storage_frame_interval` (e.g. 60–600 s) for a slow time-lapse. That is the
+     default: something may still change (temperature, pressure, the pattern
+     relaxing). Use `pause_storage` instead only when the RHEED cannot show anything
+     useful (the gun will be off, the sample turned away). Events and the chamber log
      stay at full detail either way.
   2. `rheed_standby`, once the gun is on and no emission search is open.
-  3. About a minute before the next fire, go back in reverse: `rheed_resume` (it
-     blocks while the filament ramps up, and reports the emission against the one
-     before standby), then `resume_storage`, then `set_storage_frame_interval` 0.
-     A frame interval stays set through pause and resume, so set it back to 0 yourself.
+  3. Before the next fire, go back in reverse: `rheed_resume` (it blocks ~15-20 s
+     while the filament ramps up, and reports the emission against the one before
+     standby; fire once it returns, no extra wait), then `resume_storage` if you
+     paused, then `set_storage_frame_interval` 0. A frame interval stays set through
+     pause and resume, so set it back to 0 yourself.
   Before asking a person something that can wait, put the gun in standby and the
   excimer in `laser_standby` first: an answer can take hours (DRY-FULL-04 waited 9.8 h
   at full filament current with the excimer on).
