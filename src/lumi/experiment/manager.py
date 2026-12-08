@@ -44,6 +44,7 @@ from lumi.contracts.payloads.experiment import MaskAlignPass, MaskAlignResult, M
 from lumi.contracts.payloads.fiducial import MASK_CENTER_ROLE
 from lumi.contracts.payloads.storage import RecordingEventIn, StorageRequest
 from lumi.experiment.db import GrowthDB, column as _column, to_epoch, to_iso, utc_now
+from lumi.experiment.growth import GrowthRecorder
 from lumi.experiment.mask_align import locate_slit
 from lumi.experiment import sequence as seqlib
 from lumi.experiment.chamber import ChamberBackend
@@ -352,6 +353,7 @@ class BaseExperimentManager:
         self._laser_power_real: float | None = None
         #: The recording this driver started and has not ended, or None.
         self.recording_name: str | None = None
+        self.record_uuid: str | None = None
         # Stashed between begin_set_laser_power() and confirm_laser_power().
         self._pending_laser_power: float | None = None
         #: The excimer energy and meter/source ratio begin_set_laser_power set the
@@ -367,6 +369,8 @@ class BaseExperimentManager:
         #: Pre-ablations run and not yet written to a growth record, by target material:
         #: (pulses, Hz). The next record of that material says it was pre-ablated.
         self._preablations: dict[str, tuple[int, float]] = {}
+        #: The growth record, written as the chamber fires (lumi.experiment.growth).
+        self.growth = GrowthRecorder(growth_db, self)
 
     @property
     def current_substrate(self) -> Substrate | None:
@@ -488,9 +492,11 @@ class BaseExperimentManager:
 
     async def finish_substrate(self) -> None:
         await self._finish_position()
+        await self.growth.sample_changed()
 
     async def finish_current_pixel(self) -> None:
         await self._finish_position()
+        await self.growth.sample_changed()
 
     async def _finish_position(self) -> None:
         """Retire the current position and mark its sample grown.
@@ -1152,8 +1158,10 @@ class BaseExperimentManager:
         await self.set_target(target_id)
 
         before = await self._log_values()
-        if not is_dryrun:
-            await self.chamber.fire(num_pulse, frequency)
+        async with self.growth.preablation(target_id=target_id, material=await self._material(target_id),
+                                           num_pulse=num_pulse, frequency=frequency, is_dryrun=is_dryrun):
+            if not is_dryrun:
+                await self.chamber.fire(num_pulse, frequency)
         after = await self._log_values()
 
         if before["MissedPuls"] != after["MissedPuls"]:
@@ -1306,11 +1314,22 @@ class BaseExperimentManager:
         ramp_rate = self.ramp_rate_for(ramp_rate)
         await self.chamber.coast_to(self.bounds.temperature_min, ramp_rate, wait=True)
 
-    async def perform_deposition(self, num_pulse: int, laser_repetition_rate: float, target_id: str, is_dryrun: bool = False) -> None:
+    async def perform_deposition(self, num_pulse: int, laser_repetition_rate: float, target_id: str,
+                                 is_dryrun: bool = False, actor: str | None = None) -> None:
         await self.set_target(target_id)
         await self.chamber.sample_shutter(True)
-        if not is_dryrun:
-            await self.chamber.fire(num_pulse, laser_repetition_rate)
+        async with self.growth.deposition(target_id=target_id, material=await self._material(target_id),
+                                          num_pulse=num_pulse, rate_hz=laser_repetition_rate,
+                                          is_dryrun=is_dryrun, actor=actor):
+            if not is_dryrun:
+                await self.chamber.fire(num_pulse, laser_repetition_rate)
+
+    async def _material(self, target_id: str) -> str | None:
+        """The material in a slot now, for the growth record; None if it cannot be told."""
+        try:
+            return await self.get_target_name_by_id(target_id)
+        except Exception:
+            return None
 
     async def anneal(self, steps: list[tuple[float, float | None, float]]) -> None:
         for temperature, ramp_rate, wait_time in steps:
@@ -1375,7 +1394,8 @@ class BaseExperimentManager:
                                            pyrometer_emissivity=await self.pyrometer_emissivity()),
         ))
         if status.ok:
-            self.recording_name = storage_name
+            self.recording_name, self.record_uuid = storage_name, record_uuid
+            await self.growth.recording_started(storage_name, record_uuid)
         return {
             "ok": status.ok, "record_uuid": record_uuid, "storage_name": storage_name,
             "path": status.path, "message": status.message,
@@ -1386,7 +1406,8 @@ class BaseExperimentManager:
             return {"ok": True, "message": "dry run: no recording to end"}
         status = await self.storage.stop_recording()
         if status.ok or "not recording" in (status.message or ""):
-            self.recording_name = None
+            self.recording_name = self.record_uuid = None
+            await self.growth.recording_stopped()
         return {"ok": status.ok, "message": status.message}
 
     def recording_context(self, sample_name: str | None, storage_name: str, record_uuid: str,
@@ -1460,6 +1481,8 @@ class BaseExperimentManager:
             await self.growth_db.add_recording(
                 experiment_id=experiment_id, record_name=storage_name, record_uuid=record_uuid or "",
             )
+        sample = await self.growth_db.find_sample(substrate_id, 0 if pixel_index is None else pixel_index)
+        await self.growth.link_experiment(experiment_id, target_material, sample["sample_id"] if sample else None)
         return experiment_id
 
     # --- gated: laser pulse energy --------------------------------------------------------
@@ -1532,7 +1555,8 @@ class BaseExperimentManager:
 
     async def record_sequence_layer(self, layer: dict, *, sequence: dict, temperature: float | None,
                                     pressure: float | None, ratio: float | None,
-                                    storage_name: str | None, record_uuid: str | None) -> int | None:
+                                    storage_name: str | None, record_uuid: str | None,
+                                    layer_id: int | None = None) -> int | None:
         """The growth record of one layer a sequence grew, as finish_experiment_record
         writes one for a deposition. None without a substrate or project."""
         substrate = self.current_substrate
@@ -1555,6 +1579,8 @@ class BaseExperimentManager:
         if storage_name is not None:
             await self.growth_db.add_recording(
                 experiment_id=experiment_id, record_name=storage_name, record_uuid=record_uuid or "")
+        if layer_id is not None:
+            await self.growth_db.set_layer_legacy_experiment(layer_id, experiment_id)
         return experiment_id
 
     #: How often a running sequence is polled, s.

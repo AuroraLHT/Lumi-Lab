@@ -275,6 +275,10 @@ class GrowthDB:
                 record_id INTEGER,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 state VARCHAR(20) NOT NULL DEFAULT 'active',
+                -- The growth (and layer) it measures, when known; experiment_id is
+                -- the old link, kept for measurements made before growths existed.
+                growth_id INTEGER,
+                layer_id INTEGER,
                 FOREIGN KEY (sample_id) REFERENCES sample(sample_id),
                 FOREIGN KEY (step_id) REFERENCES step(step_id),
                 FOREIGN KEY (experiment_id) REFERENCES experiment(experiment_id),
@@ -373,6 +377,145 @@ class GrowthDB:
                 UNIQUE (name, version)
             );
 
+            -- The growth record: what was grown on a sample, as it happened. Written by
+            -- the driver (lumi.experiment.growth.GrowthRecorder) at each fire, never by
+            -- the agent, so a growth that failed halfway is still on record.
+            --
+            -- growth: one run. A sequence run, or the depositions made on one sample
+            -- (a bilayer from two perform_deposition calls is one growth, whatever
+            -- recordings they were under), or fires made on the chamber outside any deposition op ('manual').
+            -- Times are epoch seconds, as in `step`.
+            CREATE TABLE IF NOT EXISTS growth (
+                growth_id INTEGER PRIMARY KEY,
+                growth_uuid VARCHAR(100) NOT NULL,
+                kind VARCHAR(20) NOT NULL,
+                sample_id INTEGER,
+                substrate_id INTEGER,
+                pixel_index INTEGER,
+                project_id INTEGER,
+                sequence_id INTEGER,
+                sequence_name VARCHAR(100),
+                sequence_version INTEGER,
+                sequence_hash VARCHAR(32),
+                run_id VARCHAR(40),
+                -- What was asked, as JSON: the ops that made it, the heater's goal and
+                -- ramp at the start. The measured side is in the layers and trains.
+                request TEXT,
+                started_at REAL NOT NULL,
+                ended_at REAL,
+                -- running, ok, failed, cancelled; interrupted = the node stopped
+                -- under it; migrated = rebuilt from an `experiment` row.
+                outcome VARCHAR(20) NOT NULL DEFAULT 'running',
+                message TEXT,
+                is_dryrun BOOLEAN NOT NULL DEFAULT 0,
+                no_sample BOOLEAN NOT NULL DEFAULT 0,
+                sample_zero REAL,
+                pyrometer_emissivity REAL,
+                laser_test_id INTEGER,
+                laser_meter_ratio REAL,
+                laser_source_mj REAL,
+                laser_meter_mj REAL,
+                actor TEXT,
+                notes TEXT,
+                state VARCHAR(20) NOT NULL DEFAULT 'active',
+                FOREIGN KEY (sample_id) REFERENCES sample(sample_id),
+                FOREIGN KEY (substrate_id) REFERENCES substrate(substrate_id),
+                FOREIGN KEY (project_id) REFERENCES project(project_id),
+                FOREIGN KEY (laser_test_id) REFERENCES laser_test(test_id)
+            );
+
+            -- growth_layer: one material in the film, bottom-up within its growth:
+            -- consecutive deposition fires on one material merge into it.
+            -- `legacy_experiment_id` is the `experiment` row it was, or was also
+            -- written as: the pyrometer's emissivity rule and old measurements key on it.
+            CREATE TABLE IF NOT EXISTS growth_layer (
+                layer_id INTEGER PRIMARY KEY,
+                growth_id INTEGER NOT NULL,
+                seq INTEGER NOT NULL,
+                step_id INTEGER,
+                legacy_experiment_id INTEGER,
+                target_id VARCHAR(20),
+                material VARCHAR(100),
+                num_pulse INTEGER NOT NULL DEFAULT 0,
+                rate_hz REAL,
+                meter_mj REAL,
+                source_mj REAL,
+                started_at REAL,
+                ended_at REAL,
+                -- At its first fire.
+                temperature REAL,
+                pressure REAL,
+                sample_angle REAL,
+                mask_position REAL,
+                -- Over its fires (each train's start and end).
+                temperature_min REAL,
+                temperature_max REAL,
+                pressure_min REAL,
+                pressure_max REAL,
+                FOREIGN KEY (growth_id) REFERENCES growth(growth_id),
+                FOREIGN KEY (step_id) REFERENCES step(step_id),
+                FOREIGN KEY (legacy_experiment_id) REFERENCES experiment(experiment_id),
+                UNIQUE (growth_id, seq)
+            );
+
+            -- growth_train: one fire. kind 'deposition' (shutter away, part of a layer)
+            -- or 'preablation' (shutter in front, layer_id NULL).
+            CREATE TABLE IF NOT EXISTS growth_train (
+                train_id INTEGER PRIMARY KEY,
+                growth_id INTEGER NOT NULL,
+                layer_id INTEGER,
+                seq INTEGER NOT NULL,
+                kind VARCHAR(20) NOT NULL,
+                step_id INTEGER,
+                target_id VARCHAR(20),
+                material VARCHAR(100),
+                pulses_requested INTEGER,
+                pulses_fired INTEGER NOT NULL DEFAULT 0,
+                rate_hz REAL,
+                shutter_away BOOLEAN,
+                started_at REAL,
+                ended_at REAL,
+                sample_angle REAL,
+                mask_start REAL,
+                mask_end REAL,
+                temperature_start REAL,
+                temperature_end REAL,
+                pressure_start REAL,
+                pressure_end REAL,
+                excimer_mj REAL,
+                ok BOOLEAN NOT NULL DEFAULT 1,
+                FOREIGN KEY (growth_id) REFERENCES growth(growth_id),
+                FOREIGN KEY (layer_id) REFERENCES growth_layer(layer_id),
+                FOREIGN KEY (step_id) REFERENCES step(step_id)
+            );
+
+            -- The recordings of a growth, by name: storage finds the file wherever it
+            -- is kept now, so no path is stored.
+            CREATE TABLE IF NOT EXISTS growth_recording (
+                growth_id INTEGER NOT NULL,
+                record_name VARCHAR(200) NOT NULL,
+                record_uuid VARCHAR(100),
+                added_at REAL NOT NULL,
+                PRIMARY KEY (growth_id, record_name),
+                FOREIGN KEY (growth_id) REFERENCES growth(growth_id)
+            );
+
+            -- One row per one-time data migration that has run, so it never runs twice.
+            CREATE TABLE IF NOT EXISTS schema_migration (
+                name VARCHAR(100) PRIMARY KEY,
+                done_at REAL NOT NULL,
+                detail TEXT
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_growth_sample ON growth(sample_id, started_at);
+            CREATE INDEX IF NOT EXISTS idx_growth_substrate ON growth(substrate_id, started_at);
+            CREATE INDEX IF NOT EXISTS idx_growth_run ON growth(run_id);
+            CREATE INDEX IF NOT EXISTS idx_layer_growth ON growth_layer(growth_id, seq);
+            CREATE INDEX IF NOT EXISTS idx_layer_step ON growth_layer(step_id);
+            CREATE INDEX IF NOT EXISTS idx_layer_legacy ON growth_layer(legacy_experiment_id);
+            CREATE INDEX IF NOT EXISTS idx_train_growth ON growth_train(growth_id, seq);
+            CREATE INDEX IF NOT EXISTS idx_train_step ON growth_train(step_id);
+            CREATE INDEX IF NOT EXISTS idx_growth_recording_name ON growth_recording(record_name);
             CREATE INDEX IF NOT EXISTS idx_meas_file ON measurement_file(measurement_id);
             CREATE INDEX IF NOT EXISTS idx_snapshot_sample ON snapshot(sample_id, taken_at);
             CREATE INDEX IF NOT EXISTS idx_snapshot_session ON snapshot(session_id, taken_at);
@@ -412,7 +555,7 @@ class GrowthDB:
         "record": {"state": "VARCHAR(20) NOT NULL DEFAULT 'active'",
                    "record_created_at": "TIMESTAMP"},
         "measurement": {"state": "VARCHAR(20) NOT NULL DEFAULT 'active'",
-                        "series": "TEXT"},
+                        "series": "TEXT", "growth_id": "INTEGER", "layer_id": "INTEGER"},
     }
 
     async def _migrate(self) -> None:
@@ -436,6 +579,7 @@ class GrowthDB:
                 if (table, name) == ("experiment", "pyrometer_emissivity"):
                     await self._backfill_emissivity()
         await self.conn.commit()
+        await self._migrate_experiments_to_growths()
 
     async def _backfill_emissivity(self) -> None:
         """Growths recorded before the column existed get the emissivity the
@@ -448,6 +592,202 @@ class GrowthDB:
             "UPDATE experiment SET pyrometer_emissivity = ? WHERE experiment_id = ?",
             [(emissivity_for_experiment(i), i) for i in ids])
         self.logger.info("migrating experiment: filled pyrometer_emissivity for %d growths", len(ids))
+
+    async def _migration_done(self, name: str) -> bool:
+        async with self.conn.execute("SELECT 1 FROM schema_migration WHERE name = ?", (name,)) as cursor:
+            return await cursor.fetchone() is not None
+
+    async def _mark_migration(self, name: str, detail: dict) -> None:
+        await self.conn.execute(
+            "INSERT OR REPLACE INTO schema_migration (name, done_at, detail) VALUES (?, ?, ?)",
+            (name, time.time(), json.dumps(detail)))
+        await self.conn.commit()
+
+    def backup_path(self, label: str) -> Path:
+        """Where a copy of the database goes before a migration rewrites what it means:
+        beside it, named for the migration and the time."""
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        path = Path(self.db_path)
+        return path.with_name(f"{path.stem}.before-{label}-{stamp}{path.suffix}")
+
+    async def _migrate_experiments_to_growths(self) -> None:
+        """Rebuild the growth record from the `experiment` rows, once.
+
+        Each experiment row becomes one layer, keeping its id as legacy_experiment_id
+        (the pyrometer's emissivity rule and old measurements key on it). Rows sharing
+        a sequence_run_id are one growth, in id order. The other rows are grouped by
+        sample, as the live recorder does (GrowthRecorder): consecutive rows (id order)
+        on the same sample, each written within IDLE_CLOSE_S of the one before, with no
+        finish_current_pixel / finish_substrate step between them and the same retired
+        state, are one growth -- the lab recorded one recording per layer, so a bilayer
+        was two rows. A layer's
+        time is its journal step's where one links to it (a sequence_layer step names
+        its experiment_id), else when the row was written. Pre-ablation becomes a
+        train with no time; the rest of the trains were never recorded. Records and
+        measurements gain the growth they belong to.
+
+        Additive: the experiment and record tables are left as they are, and the
+        database is copied aside first (VACUUM INTO) when there is anything to move.
+        Runs once (schema_migration), so experiment rows written after it -- they
+        still are, beside the growth record, until the Deck has moved over -- are
+        linked by the live path instead (GrowthRecorder.link_experiment).
+        """
+        name = "experiments_to_growths"
+        if await self._migration_done(name):
+            return
+        async with self.conn.execute("SELECT * FROM experiment ORDER BY experiment_id") as cursor:
+            rows = [dict(r) for r in await cursor.fetchall()]
+        if not rows:
+            await self._mark_migration(name, {"growths": 0, "layers": 0})
+            return
+        if self.db_path != ":memory:":
+            backup = self.backup_path("growths")
+            await self.conn.execute("VACUUM INTO ?", (str(backup),))
+            self.logger.info("migrating to growths: a copy of the database is at %s", backup)
+
+        async with self.conn.execute(
+            "SELECT step_id, started_at, ended_at, sample_id, params, result FROM step "
+            "WHERE kind = 'sequence_layer' AND result IS NOT NULL"
+        ) as cursor:
+            steps = {}
+            for r in await cursor.fetchall():
+                try:
+                    eid = json.loads(r["result"] or "{}").get("experiment_id")
+                except (TypeError, ValueError):
+                    eid = None
+                if eid is not None:
+                    steps[int(eid)] = dict(r)
+
+        from lumi.experiment.growth import IDLE_CLOSE_S  # here: growth.py is the live side
+
+        async with self.conn.execute(
+            "SELECT started_at FROM step WHERE kind IN ('finish_current_pixel', 'finish_substrate')"
+        ) as cursor:
+            finishes = sorted(to_epoch(r[0]) or 0.0 for r in await cursor.fetchall())
+
+        def at(row: dict) -> float | None:
+            step = steps.get(row["experiment_id"])
+            return step["started_at"] if step else to_epoch(row.get("experiment_created_at"))
+
+        groups: list[list[dict]] = []
+        by_run: dict[str, list[dict]] = {}
+        last: tuple[list[dict], int | None, float | None, str] | None = None  # the open by-sample group
+        for row in rows:
+            run = row.get("sequence_run_id")
+            if run:
+                if run not in by_run:
+                    by_run[run] = []
+                    groups.append(by_run[run])
+                by_run[run].append(row)
+                last = None
+                continue
+            sample_id, t = await self._legacy_sample_id(row), at(row)
+            retired = "retired" if row.get("state") == "retired" else "active"
+            if (last is not None and sample_id is not None and last[1] == sample_id and last[3] == retired
+                    and t is not None and last[2] is not None and 0 <= t - last[2] <= IDLE_CLOSE_S
+                    and not any(last[2] < f < t for f in finishes)):
+                last[0].append(row)
+                last = (last[0], sample_id, t, retired)
+            else:
+                groups.append([row])
+                last = (groups[-1], sample_id, t, retired)
+
+        n_layers = 0
+        growth_of: dict[int, tuple[int, int]] = {}
+        for group in groups:
+            first = group[0]
+            sample_id = await self._legacy_sample_id(first)
+            times = []
+            for row in group:
+                step = steps.get(row["experiment_id"])
+                times.append(step["started_at"] if step else to_epoch(row.get("experiment_created_at")))
+            started = next((t for t in times if t is not None), None) or 0.0
+            ended = max((t for t in times if t is not None), default=None)
+            request = {k: first.get(k) for k in (
+                "do_preablation", "preablation_pulse", "preablation_frequency",
+                "before_experiment_waittime", "after_experiment_waittime", "ramp_rate")
+                if first.get(k) not in (None, 0, False)}
+            request["migrated_from"] = [r["experiment_id"] for r in group]
+            cursor = await self.conn.execute(
+                """INSERT INTO growth (growth_uuid, kind, sample_id, substrate_id, pixel_index,
+                   project_id, sequence_name, sequence_version, sequence_hash, run_id, request,
+                   started_at, ended_at, outcome, message, pyrometer_emissivity,
+                   laser_meter_ratio, laser_source_mj, laser_meter_mj, state)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'migrated', ?, ?, ?, ?, ?, ?)""",
+                (first.get("experiment_uuid") or str(uuid4()),
+                 "sequence" if first.get("sequence_run_id") else "deposition",
+                 sample_id, first.get("substrate_id"),
+                 first.get("pixel_location") if first.get("is_pixel") else None,
+                 first.get("project_id"), first.get("sequence_name"), first.get("sequence_version"),
+                 first.get("sequence_hash"), first.get("sequence_run_id"), json.dumps(request),
+                 started, ended, "rebuilt from experiment rows; trains were not recorded then",
+                 first.get("pyrometer_emissivity"), first.get("laser_meter_ratio"),
+                 first.get("laser_source_energy"), first.get("laser_power"),
+                 "retired" if all(r.get("state") == "retired" for r in group) else "active"))
+            growth_id = cursor.lastrowid
+            for seq, (row, at) in enumerate(zip(group, times)):
+                step = steps.get(row["experiment_id"])
+                if row.get("do_preablation") and row.get("preablation_pulse"):
+                    await self.conn.execute(
+                        """INSERT INTO growth_train (growth_id, seq, kind, material, pulses_requested,
+                           pulses_fired, rate_hz, shutter_away)
+                           VALUES (?, (SELECT COUNT(*) FROM growth_train WHERE growth_id = ?),
+                                   'preablation', ?, ?, ?, ?, 0)""",
+                        (growth_id, growth_id, row.get("target_material"), row["preablation_pulse"],
+                         row["preablation_pulse"], row.get("preablation_frequency")))
+                cursor = await self.conn.execute(
+                    """INSERT INTO growth_layer (growth_id, seq, step_id, legacy_experiment_id,
+                       material, num_pulse, rate_hz, meter_mj, source_mj, started_at, ended_at,
+                       temperature, pressure, temperature_min, temperature_max, pressure_min, pressure_max)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (growth_id, seq, step["step_id"] if step else None, row["experiment_id"],
+                     row.get("target_material"), row.get("num_pulse") or 0, row.get("laser_pulse_rate"),
+                     row.get("laser_power"), row.get("laser_source_energy"), at,
+                     step.get("ended_at") if step else None,
+                     row.get("temperature"), row.get("pressure"), row.get("temperature"),
+                     row.get("temperature"), row.get("pressure"), row.get("pressure")))
+                growth_of[row["experiment_id"]] = (growth_id, cursor.lastrowid)
+                n_layers += 1
+
+        async with self.conn.execute(
+            "SELECT experiment_id, record_name, record_uuid, record_created_at FROM record "
+            "WHERE experiment_id IS NOT NULL AND COALESCE(state, 'active') != 'retired'"
+        ) as cursor:
+            records = await cursor.fetchall()
+        for r in records:
+            link = growth_of.get(r["experiment_id"])
+            if link and r["record_name"]:
+                await self.conn.execute(
+                    "INSERT OR IGNORE INTO growth_recording (growth_id, record_name, record_uuid, added_at) "
+                    "VALUES (?, ?, ?, ?)",
+                    (link[0], r["record_name"], r["record_uuid"], to_epoch(r["record_created_at"]) or 0.0))
+        await self.conn.executemany(
+            "UPDATE measurement SET growth_id = ?, layer_id = ? WHERE experiment_id = ? AND growth_id IS NULL",
+            [(g, layer, e) for e, (g, layer) in growth_of.items()])
+        await self.conn.commit()
+        detail = {"growths": len(groups), "layers": n_layers, "records": len(records)}
+        await self._mark_migration(name, detail)
+        self.logger.info("migrated %d experiment rows to %d growths", n_layers, len(groups))
+
+    async def _legacy_sample_id(self, row: dict) -> int | None:
+        """The sample an experiment row grew on: its position's, else the substrate's
+        whole-substrate sample, else the substrate's root."""
+        substrate_id = row.get("substrate_id")
+        if substrate_id is None:
+            return None
+        index = row.get("pixel_location") if row.get("is_pixel") else 0
+        for sql, args in (
+            ("SELECT sample_id FROM sample WHERE substrate_id = ? AND pixel_index = ? AND kind = 'position'",
+             (substrate_id, index)),
+            ("SELECT sample_id FROM sample WHERE substrate_id = ? AND pixel_index IS NULL AND kind = 'position'",
+             (substrate_id,)),
+            ("SELECT sample_id FROM sample WHERE substrate_id = ? AND kind = 'substrate'", (substrate_id,)),
+        ):
+            async with self.conn.execute(sql, args) as cursor:
+                found = await cursor.fetchone()
+            if found:
+                return found[0]
+        return None
 
     # --- generic CRUD ----------------------------------------------------------
     # One filtered/paged reader, one updater and one soft-remover, shared by every
@@ -466,16 +806,17 @@ class GrowthDB:
         "sample": ("sample_id", "created_at", ("sample_name", "notes", "sample_uuid")),
         "measurement": ("measurement_id", "created_at", ("kind", "source")),
         "step": ("step_id", "started_at", ("kind", "actor", "source")),
+        "growth": ("growth_id", "started_at", ("kind", "sequence_name", "notes", "run_id", "growth_uuid")),
     }
 
     #: Whose creation-time column holds epoch floats rather than CURRENT_TIMESTAMP
     #: text. `step` alone: the journal passes time.time() straight through.
-    _EPOCH_TIME_TABLES = frozenset({"step"})
+    _EPOCH_TIME_TABLES = frozenset({"step", "growth"})
 
     #: Whose rows carry the 'active'/'retired' soft-delete column. `sample.state` is
     #: deliberately not one of these -- it means planned/active/grown, a growth state,
     #: and overloading it with 'retired' would make "which positions are left" lie.
-    _RETIRABLE = frozenset({"substrate", "project", "experiment", "record", "measurement"})
+    _RETIRABLE = frozenset({"substrate", "project", "experiment", "record", "measurement", "growth"})
 
     #: What `update_row` will write, per table. Identity columns (the primary key, the
     #: uuid) are absent on purpose: a correction fixes what a record says, it does not
@@ -494,7 +835,11 @@ class GrowthDB:
         }),
         "record": frozenset({"record_name", "experiment_id", "state"}),
         "sample": frozenset({"sample_name", "notes", "state", "position_mm"}),
-        "measurement": frozenset({"kind", "value", "detail", "series", "source", "state"}),
+        "measurement": frozenset({"kind", "value", "detail", "series", "source", "state",
+                                  "growth_id", "layer_id"}),
+        # What happened in a growth is the recorder's; a person corrects what it is
+        # filed under and adds notes.
+        "growth": frozenset({"project_id", "notes", "state", "pyrometer_emissivity"}),
     }
 
     def _check_table(self, table: str, *, editable: bool = False) -> tuple[str, str, tuple[str, ...]]:
@@ -834,6 +1179,15 @@ class GrowthDB:
                 used.add(int(pixel_location))
             elif not is_pixel:
                 used.add(0)
+        # A growth with a layer grew on its position, whether or not an experiment row
+        # was written for it too.
+        async with self.conn.execute(
+            "SELECT DISTINCT COALESCE(g.pixel_index, 0) FROM growth g "
+            "WHERE g.substrate_id = ? AND COALESCE(g.state, 'active') != 'retired' AND g.no_sample = 0 "
+            "AND g.outcome != 'migrated' AND EXISTS (SELECT 1 FROM growth_layer l WHERE l.growth_id = g.growth_id)",
+            (substrate_id,),
+        ) as cursor:
+            used.update(int(r[0]) for r in await cursor.fetchall())
         return used
 
     async def add_recording(self, experiment_id: int | None, record_name: str, record_uuid: str) -> int:
@@ -994,9 +1348,10 @@ class GrowthDB:
             (sample_id,),
         ) as cursor:
             rows = await cursor.fetchall()
+        links = await self.layers_for_steps([r[2] for r in rows])
         return [
             {"seq": i, "material": m, "num_pulse": n, "step_id": sid, "started_at": at,
-             "is_dryrun": bool(dry)}
+             "is_dryrun": bool(dry), **links.get(sid, {})}
             for i, (m, n, sid, at, dry) in enumerate(rows)
         ]
 
@@ -1199,12 +1554,16 @@ class GrowthDB:
         experiment_id: int | None = None,
         record_id: int | None = None,
         series: str | None = None,
+        growth_id: int | None = None,
+        layer_id: int | None = None,
     ) -> int:
         async with self.conn.execute(
             """INSERT INTO measurement
-            (sample_id, step_id, experiment_id, kind, value, detail, source, record_id, series)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (sample_id, step_id, experiment_id, kind, value, detail, source, record_id, series),
+            (sample_id, step_id, experiment_id, kind, value, detail, source, record_id, series,
+             growth_id, layer_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (sample_id, step_id, experiment_id, kind, value, detail, source, record_id, series,
+             growth_id, layer_id),
         ) as cursor:
             await self.conn.commit()
             return cursor.lastrowid
@@ -1378,6 +1737,207 @@ class GrowthDB:
                 conditions.update({k: v for k, v in value.items() if v is not None})
 
         return conditions
+
+    # --- growth: what was grown, as it happened ------------------------------------
+
+    _GROWTH_COLUMNS = frozenset({
+        "kind", "sample_id", "substrate_id", "pixel_index", "project_id", "sequence_id",
+        "sequence_name", "sequence_version", "sequence_hash", "run_id", "request", "started_at",
+        "is_dryrun", "no_sample", "sample_zero", "pyrometer_emissivity", "laser_test_id",
+        "laser_meter_ratio", "laser_source_mj", "laser_meter_mj", "actor", "notes",
+    })
+
+    async def open_growth(self, **fields) -> int:
+        """A growth starts: outcome 'running' until close_growth."""
+        unknown = set(fields) - self._GROWTH_COLUMNS
+        if unknown:
+            raise ValueError(f"not growth columns: {sorted(unknown)}")
+        if isinstance(fields.get("request"), (dict, list)):
+            fields["request"] = json.dumps(fields["request"])
+        fields.setdefault("started_at", time.time())
+        names = ["growth_uuid", *fields]
+        async with self.conn.execute(
+            f"INSERT INTO growth ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})",
+            (str(uuid4()), *fields.values()),
+        ) as cursor:
+            await self.conn.commit()
+            return cursor.lastrowid
+
+    async def set_growth_request(self, growth_id: int, request) -> None:
+        await self.conn.execute("UPDATE growth SET request = ? WHERE growth_id = ?",
+                                (json.dumps(request), growth_id))
+        await self.conn.commit()
+
+    async def close_growth(self, growth_id: int, outcome: str, message: str | None = None,
+                           ended_at: float | None = None) -> None:
+        await self.conn.execute(
+            "UPDATE growth SET outcome = ?, message = ?, ended_at = ? WHERE growth_id = ?",
+            (outcome, message, ended_at if ended_at is not None else time.time(), growth_id))
+        await self.conn.commit()
+
+    async def interrupt_running_growths(self) -> int:
+        """Growths a stopped node left 'running': it is not known how they ended."""
+        async with self.conn.execute(
+            "UPDATE growth SET outcome = 'interrupted', ended_at = COALESCE("
+            "(SELECT MAX(ended_at) FROM growth_train t WHERE t.growth_id = growth.growth_id), started_at), "
+            "message = 'the experiment node stopped while this growth was open' "
+            "WHERE outcome = 'running'"
+        ) as cursor:
+            n = cursor.rowcount
+        await self.conn.commit()
+        return n
+
+    async def add_growth_recording(self, growth_id: int, record_name: str, record_uuid: str | None = None) -> None:
+        await self.conn.execute(
+            "INSERT OR IGNORE INTO growth_recording (growth_id, record_name, record_uuid, added_at) "
+            "VALUES (?, ?, ?, ?)", (growth_id, record_name, record_uuid, time.time()))
+        await self.conn.commit()
+
+    async def add_train(self, growth_id: int, train: dict) -> tuple[int, int | None]:
+        """One fire of a growth, and the layer it went into: returns (train_id, layer_id).
+
+        A deposition train (kind 'deposition', pulses fired) extends the growth's last
+        layer when it is on the same material, else starts the next one; a layer's
+        first fire gives its conditions, every fire widens its min/max. Merging on the
+        material, not the slot, when the material is known: the same target moved to
+        another slot is the same film. A pre-ablation, or a train that fired nothing,
+        belongs to no layer.
+        """
+        t = dict(train)
+        layer_id = None
+        fired = int(t.get("pulses_fired") or 0)
+        if t.get("kind") == "deposition" and fired > 0:
+            async with self.conn.execute(
+                "SELECT * FROM growth_layer WHERE growth_id = ? ORDER BY seq DESC LIMIT 1", (growth_id,)
+            ) as cursor:
+                last = await cursor.fetchone()
+            key = (t.get("material") or None, t.get("target_id"))
+            same = last is not None and (
+                (key[0] is not None and last["material"] == key[0])
+                or (key[0] is None and last["material"] is None and last["target_id"] == key[1]))
+            temps = [v for v in (t.get("temperature_start"), t.get("temperature_end")) if v is not None]
+            press = [v for v in (t.get("pressure_start"), t.get("pressure_end")) if v is not None]
+            if same:
+                layer_id = last["layer_id"]
+                temps += [v for v in (last["temperature_min"], last["temperature_max"]) if v is not None]
+                press += [v for v in (last["pressure_min"], last["pressure_max"]) if v is not None]
+                await self.conn.execute(
+                    """UPDATE growth_layer SET num_pulse = num_pulse + ?, ended_at = ?,
+                       temperature_min = ?, temperature_max = ?, pressure_min = ?, pressure_max = ?
+                       WHERE layer_id = ?""",
+                    (fired, t.get("ended_at"), min(temps, default=None), max(temps, default=None),
+                     min(press, default=None), max(press, default=None), layer_id))
+            else:
+                seq = 0 if last is None else last["seq"] + 1
+                cursor = await self.conn.execute(
+                    """INSERT INTO growth_layer (growth_id, seq, step_id, target_id, material, num_pulse,
+                       rate_hz, meter_mj, source_mj, started_at, ended_at, temperature, pressure,
+                       sample_angle, mask_position, temperature_min, temperature_max, pressure_min,
+                       pressure_max) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (growth_id, seq, t.get("step_id"), t.get("target_id"), t.get("material"), fired,
+                     t.get("rate_hz"), t.get("meter_mj"), t.get("source_mj"), t.get("started_at"),
+                     t.get("ended_at"), t.get("temperature_start"), t.get("pressure_start"),
+                     t.get("sample_angle"), t.get("mask_start"), min(temps, default=None),
+                     max(temps, default=None), min(press, default=None), max(press, default=None)))
+                layer_id = cursor.lastrowid
+        columns = ("layer_id", "kind", "step_id", "target_id", "material", "pulses_requested",
+                   "pulses_fired", "rate_hz", "shutter_away", "started_at", "ended_at", "sample_angle",
+                   "mask_start", "mask_end", "temperature_start", "temperature_end", "pressure_start",
+                   "pressure_end", "excimer_mj", "ok")
+        t["layer_id"] = layer_id
+        t["pulses_fired"] = fired
+        t.setdefault("ok", True)
+        cursor = await self.conn.execute(
+            f"""INSERT INTO growth_train (growth_id, seq, {', '.join(columns)})
+                VALUES (?, (SELECT COUNT(*) FROM growth_train WHERE growth_id = ?),
+                        {', '.join('?' * len(columns))})""",
+            (growth_id, growth_id, *(t.get(c) for c in columns)))
+        await self.conn.commit()
+        return cursor.lastrowid, layer_id
+
+    async def set_layer_step(self, layer_id: int, step_id: int) -> None:
+        await self.conn.execute("UPDATE growth_layer SET step_id = ? WHERE layer_id = ?", (step_id, layer_id))
+        await self.conn.commit()
+
+    async def set_layer_legacy_experiment(self, layer_id: int, experiment_id: int) -> None:
+        await self.conn.execute("UPDATE growth_layer SET legacy_experiment_id = ? WHERE layer_id = ?",
+                                (experiment_id, layer_id))
+        await self.conn.commit()
+
+    async def get_layer(self, layer_id: int) -> dict | None:
+        async with self.conn.execute("SELECT * FROM growth_layer WHERE layer_id = ?", (layer_id,)) as cursor:
+            row = await cursor.fetchone()
+        return dict(row) if row else None
+
+    async def get_growth(self, growth_id: int) -> dict | None:
+        """One growth with its layers, trains and recordings, as plain dicts."""
+        async with self.conn.execute("SELECT * FROM growth WHERE growth_id = ?", (growth_id,)) as cursor:
+            row = await cursor.fetchone()
+        if row is None:
+            return None
+        growth = dict(row)
+        for key, sql in (
+            ("layers", "SELECT * FROM growth_layer WHERE growth_id = ? ORDER BY seq"),
+            ("trains", "SELECT * FROM growth_train WHERE growth_id = ? ORDER BY seq"),
+            ("recordings", "SELECT * FROM growth_recording WHERE growth_id = ? ORDER BY added_at"),
+        ):
+            async with self.conn.execute(sql, (growth_id,)) as cursor:
+                growth[key] = [dict(r) for r in await cursor.fetchall()]
+        return growth
+
+    async def growth_summaries(self, growth_ids: list[int]) -> dict[int, dict]:
+        """Per growth: its layers (seq, material, pulses) and recording names, for a listing."""
+        if not growth_ids:
+            return {}
+        marks = ", ".join("?" * len(growth_ids))
+        out: dict[int, dict] = {g: {"layers": [], "recordings": []} for g in growth_ids}
+        async with self.conn.execute(
+            f"SELECT * FROM growth_layer WHERE growth_id IN ({marks}) ORDER BY growth_id, seq", growth_ids
+        ) as cursor:
+            for r in await cursor.fetchall():
+                out[r["growth_id"]]["layers"].append(dict(r))
+        async with self.conn.execute(
+            f"SELECT growth_id, record_name FROM growth_recording WHERE growth_id IN ({marks}) "
+            "ORDER BY added_at", growth_ids
+        ) as cursor:
+            for r in await cursor.fetchall():
+                out[r["growth_id"]]["recordings"].append(r["record_name"])
+        return out
+
+    async def growth_ids_for_recording(self, record_name: str) -> list[int]:
+        async with self.conn.execute(
+            "SELECT growth_id FROM growth_recording WHERE record_name = ? ORDER BY growth_id", (record_name,)
+        ) as cursor:
+            return [r[0] for r in await cursor.fetchall()]
+
+    async def layers_for_steps(self, step_ids: list[int]) -> dict[int, dict]:
+        """step_id -> {growth_id, layer_id, layer_seq}: the growth layer a journal step
+        grew, through the layer's own step (a sequence_layer step) or a train's (a
+        perform_deposition step)."""
+        if not step_ids:
+            return {}
+        marks = ", ".join("?" * len(step_ids))
+        out: dict[int, dict] = {}
+        async with self.conn.execute(
+            f"""SELECT t.step_id, l.growth_id, l.layer_id, l.seq FROM growth_train t
+                JOIN growth_layer l ON l.layer_id = t.layer_id
+                WHERE t.step_id IN ({marks}) ORDER BY t.seq""", step_ids
+        ) as cursor:
+            for r in await cursor.fetchall():
+                out.setdefault(r[0], {"growth_id": r[1], "layer_id": r[2], "layer_seq": r[3]})
+        async with self.conn.execute(
+            f"SELECT step_id, growth_id, layer_id, seq FROM growth_layer WHERE step_id IN ({marks})", step_ids
+        ) as cursor:
+            for r in await cursor.fetchall():
+                out[r[0]] = {"growth_id": r[1], "layer_id": r[2], "layer_seq": r[3]}
+        return out
+
+    async def latest_growth_for_sample(self, sample_id: int):
+        async with self.conn.execute(
+            "SELECT * FROM growth WHERE sample_id = ? AND COALESCE(state, 'active') != 'retired' "
+            "AND no_sample = 0 ORDER BY started_at DESC, growth_id DESC LIMIT 1", (sample_id,)
+        ) as cursor:
+            return await cursor.fetchone()
 
     async def list_tables(self):
         async with self.conn.execute(

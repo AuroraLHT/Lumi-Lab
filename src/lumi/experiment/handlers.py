@@ -45,6 +45,14 @@ from lumi.contracts.payloads.chamber import LogEntry
 from lumi.contracts.payloads.common import Ack, Empty
 from lumi.contracts.payloads.experiment import (
     ConfirmLaserTest,
+    GrowthId,
+    GrowthInfo,
+    GrowthLayerInfo,
+    GrowthList,
+    GrowthTrainInfo,
+    ListGrowths,
+    RetireGrowth,
+    UpdateGrowth,
     LaserTest,
     LaserTestList,
     ListLaserTests,
@@ -569,6 +577,9 @@ class ExperimentHandler:
             )
 
         started = False
+        if self.manager is not None:
+            # The trains this task fires point at its journal step.
+            self.manager.growth.step_id = step_id
 
         async def finish(task_result: dict) -> None:
             self._last_task = FinishedTask(task=task, result=task_result, finished_at=time.time())
@@ -822,7 +833,8 @@ class ExperimentHandler:
     async def perform_deposition(self, req: PerformDeposition) -> TaskAck:
         return await self._start_moving_task(
             "perform_deposition",
-            self.manager.perform_deposition(req.num_pulse, req.laser_repetition_rate, req.target_id, req.is_dryrun),
+            self.manager.perform_deposition(req.num_pulse, req.laser_repetition_rate, req.target_id, req.is_dryrun,
+                                            actor=current_actor.get()),
             {
                 "target_id": req.target_id, "num_pulse": req.num_pulse,
                 "target_material": await self._target_material(req.target_id),
@@ -1352,6 +1364,63 @@ class ExperimentHandler:
             )
         return self._experiment_info(row)
 
+    # --- growth --------------------------------------------------------------------
+
+    @staticmethod
+    def _growth_info(row, *, layers=(), trains=(), recordings=()) -> GrowthInfo:
+        g = dict(row)
+        request = _loads(g.get("request"))
+        layer_infos = [GrowthLayerInfo(**{k: v for k, v in l.items() if k in GrowthLayerInfo.model_fields},
+                                       started_at_iso=to_iso(l.get("started_at"))) for l in layers]
+        return GrowthInfo(
+            **{k: v for k, v in g.items() if k in GrowthInfo.model_fields
+               and k not in ("request", "is_dryrun", "no_sample", "layers", "trains", "recordings")
+               and v is not None},
+            request=request if isinstance(request, dict) else {"ops": request or []},
+            is_dryrun=bool(g.get("is_dryrun")), no_sample=bool(g.get("no_sample")),
+            started_at_iso=to_iso(g.get("started_at")), ended_at_iso=to_iso(g.get("ended_at")),
+            total_pulses=sum(l.num_pulse for l in layer_infos),
+            recordings=[r if isinstance(r, str) else r["record_name"] for r in recordings],
+            layers=layer_infos,
+            trains=[GrowthTrainInfo(**{k: (bool(v) if k == "ok" else v) for k, v in t.items()
+                                       if k in GrowthTrainInfo.model_fields and v is not None})
+                    for t in trains],
+        )
+
+    async def _full_growth(self, growth_id: int) -> GrowthInfo:
+        g = await self.growth_db.get_growth(growth_id)
+        if g is None:
+            raise ValueError(f"no growth with id {growth_id}")
+        return self._growth_info(g, layers=g["layers"], trains=g["trains"], recordings=g["recordings"])
+
+    async def list_growths(self, req: ListGrowths) -> GrowthList:
+        filters = {"sample_id": req.sample_id, "substrate_id": req.substrate_id,
+                   "project_id": req.project_id, "kind": req.kind, "run_id": req.run_id,
+                   "outcome": req.outcome}
+        rows = await self.growth_db.list_rows("growth", **self._query(req, **filters))
+        more = await self.growth_db.growth_summaries([r["growth_id"] for r in rows])
+        return GrowthList(
+            growths=[self._growth_info(r, layers=more[r["growth_id"]]["layers"],
+                                       recordings=more[r["growth_id"]]["recordings"]) for r in rows],
+            page=await self._page("growth", req, **filters),
+        )
+
+    async def get_growth(self, req: GrowthId) -> GrowthInfo:
+        return await self._full_growth(req.growth_id)
+
+    async def update_growth(self, req: UpdateGrowth) -> GrowthInfo:
+        await self._fetch("growth", req.growth_id)
+        fields = self._set_fields(req, "project_id", "notes", "pyrometer_emissivity")
+        await self.growth_db.update_row("growth", req.growth_id, **fields)
+        return await self._full_growth(req.growth_id)
+
+    async def retire_growth(self, req: RetireGrowth) -> GrowthInfo:
+        row = await self._retire("growth", req.growth_id, req.retire)
+        substrate = self.manager.current_substrate if self.manager else None
+        if substrate is not None and substrate.db_id == _column(row, "substrate_id"):
+            substrate.restore_progress(await self.growth_db.get_used_pixel_indices(substrate.db_id))
+        return await self._full_growth(req.growth_id)
+
     # --- record --------------------------------------------------------------------
 
     @staticmethod
@@ -1422,6 +1491,7 @@ class ExperimentHandler:
                     seq=l["seq"], material=l["material"], num_pulse=l["num_pulse"],
                     step_id=l["step_id"], started_at=l["started_at"],
                     started_at_iso=to_iso(l["started_at"]), is_dryrun=l["is_dryrun"],
+                    growth_id=l.get("growth_id"), layer_id=l.get("layer_id"), layer_seq=l.get("layer_seq"),
                 )
                 for l in layers
             ],
@@ -1461,11 +1531,22 @@ class ExperimentHandler:
         )
 
     async def add_measurement(self, req: AddMeasurement) -> MeasurementId:
+        growth_id, layer_id = req.growth_id, req.layer_id
+        if layer_id is not None and growth_id is None:
+            layer = await self.growth_db.get_layer(layer_id)
+            if layer is None:
+                raise ValueError(f"no growth layer with id {layer_id}")
+            growth_id = layer["growth_id"]
+        if growth_id is None:
+            # A measurement of a sample measures the film its latest growth left.
+            latest = await self.growth_db.latest_growth_for_sample(req.sample_id)
+            growth_id = latest["growth_id"] if latest else None
         measurement_id = await self.growth_db.add_measurement(
             req.sample_id, req.kind, value=req.value,
             detail=json.dumps(req.detail) if req.detail else None,
             series=_dump_series(req.series),
             source=req.source, step_id=req.step_id, record_id=req.record_id,
+            growth_id=growth_id, layer_id=layer_id,
         )
         return MeasurementId(measurement_id=measurement_id)
 
@@ -1480,6 +1561,7 @@ class ExperimentHandler:
                 kind=row["kind"], value=_column(row, "value"),
                 detail=_loads(_column(row, "detail")), source=_column(row, "source"),
                 series=series if include_series else [], n_series=len(series),
+                growth_id=_column(row, "growth_id"), layer_id=_column(row, "layer_id"),
                 files=[self._file_info(f) for f in files[row["measurement_id"]]],
                 created_at=to_epoch(at), created_at_iso=to_iso(at),
                 state=_column(row, "state") or "active",
@@ -1829,14 +1911,39 @@ class ExperimentHandler:
                "run_id": run.run_id}
         storage: dict = {}
         paused_at: dict | None = None
+        growth = m.growth
+        #: The chamber as each fire step started, by step: the start of its train.
+        fire_before: dict[int, dict] = {}
 
         async def journal(kind: str, params: dict, *, ok: bool = True, result: dict | None = None,
-                          error: str | None = None, started_at: float | None = None) -> None:
+                          error: str | None = None, started_at: float | None = None) -> int | None:
             if self.journal is None:
-                return
+                return None
             step_id = await self.journal.begin(kind, params=params, actor=current_actor.get(),
                                                source="experiment.driver", started_at=started_at)
             await self.journal.end(step_id, ok=ok, result=result or {}, error=error)
+            return step_id
+
+        async def record_fire(step: int, did: dict, ok: bool) -> None:
+            """A fire step (or the part of one before a pause) ended: its train."""
+            fired = int(did.get("pulses_fired") or 0)
+            target = did.get("target")
+            if did.get("deposition"):
+                kind = "deposition"
+            elif fired > 0 and target not in (None, "", "Clear"):
+                kind = "preablation"
+            else:
+                return
+            spec = tracker.steps[step - 1] if 1 <= step <= len(tracker.steps) else {}
+            meter = tracker.meter_mj
+            layer_id = await growth.sequence_fire(
+                kind=kind, target_id=target, material=await self._target_material(target),
+                requested=(spec.get("fire_laser") or {}).get("pulses"), fired=fired,
+                rate_hz=did.get("rate_hz") or 0.0, started_at=tracker.fire_started.get(step),
+                before=fire_before.pop(step, {}), meter_mj=meter,
+                source_mj=meter / ratio if meter is not None and ratio else None, ok=ok)
+            if layer_id is not None and kind == "deposition" and tracker.layer is not None:
+                tracker.layer["layer_id"] = layer_id
 
         async def where() -> dict:
             s = await m.chamber.state()
@@ -1847,21 +1954,27 @@ class ExperimentHandler:
             if layer is None or run.no_sample:
                 return
             layer["target_material"] = await self._target_material(layer["target_id"])
+            layer_id = layer.get("layer_id")
+            stored = await self.growth_db.get_layer(layer_id) if layer_id is not None else None
             experiment_id = await m.record_sequence_layer(
                 layer, sequence=ref, temperature=layer.get("temperature"), pressure=layer.get("pressure"),
-                ratio=ratio, storage_name=storage.get("storage_name"), record_uuid=storage.get("record_uuid"))
-            await journal("sequence_layer", {
+                ratio=ratio, storage_name=storage.get("storage_name"), record_uuid=storage.get("record_uuid"),
+                layer_id=layer_id)
+            links = {"growth_id": stored["growth_id"], "layer_seq": stored["seq"]} if stored else {}
+            step_id = await journal("sequence_layer", {
                 **{k: ref[k] for k in ("run_id", "content_hash")}, "sequence": ref["name"],
                 "version": ref["version"], "target_id": layer["target_id"],
                 "target_material": layer["target_material"], "num_pulse": layer["num_pulse"],
                 "laser_repetition_rate": layer["laser_repetition_rate"], "meter_mj": layer.get("meter_mj"),
-                "is_dryrun": False}, result={"experiment_id": experiment_id},
+                "is_dryrun": False, **links}, result={"experiment_id": experiment_id, **links},
                 # When its first fire started, not now: the sample's layer list is in this order.
                 started_at=layer.get("started_at"))
+            if layer_id is not None and step_id is not None:
+                await self.growth_db.set_layer_step(layer_id, step_id)
             run.layers.append(SequenceLayer(
                 target_id=layer["target_id"], target_material=layer["target_material"],
                 num_pulse=layer["num_pulse"], laser_repetition_rate=layer["laser_repetition_rate"],
-                meter_mj=layer.get("meter_mj"), experiment_id=experiment_id))
+                meter_mj=layer.get("meter_mj"), experiment_id=experiment_id, **links))
             await self._push()
 
         async def on_status(status) -> None:
@@ -1894,6 +2007,9 @@ class ExperimentHandler:
             started = _SEQUENCE_STEP_STARTED.match(event.message)
             if started:
                 step = int(event.detail.get("step") or started["step"])
+                spec = tracker.steps[step - 1] if 1 <= step <= len(tracker.steps) else {}
+                if "fire_laser" in spec:
+                    fire_before[step] = await growth.conditions()
                 await close_layer(tracker.started(step, time.time()))
                 return
             ended = _SEQUENCE_STEP_ENDED.match(event.message)
@@ -1903,6 +2019,7 @@ class ExperimentHandler:
                 # A waited fire paused mid-train (REA): this part's pulses; the step's
                 # final event carries the rest.
                 did, closed = tracker.ended(params["step"], True, event.message, dict(event.detail))
+                await record_fire(params["step"], did, True)
                 await close_layer(closed)
                 params.update(did)
             if ended is None:
@@ -1911,6 +2028,7 @@ class ExperimentHandler:
                 failed = event.detail.get("ok", "").lower() == "false" if "ok" in event.detail \
                     else ended["outcome"] == "FAILED"
                 did, closed = tracker.ended(params["step"], not failed, event.message, dict(event.detail))
+                await record_fire(params["step"], did, not failed)
                 await close_layer(closed)
                 if did.get("deposition") and tracker.layer is not None and tracker.layer.get("new"):
                     t = await m.get_current_temperature()
@@ -1927,6 +2045,9 @@ class ExperimentHandler:
             await journal("sequence_step" if ended else "sequence_event", params, ok=not failed,
                           result={"message": event.message}, error=event.message if failed else None)
 
+        # A sequence is a growth of its own: end the open one before the recording
+        # starts, which would otherwise join it (recordings do not end a growth).
+        await growth.close("a sequence started")
         if record is not None:
             started = await m.start_storage(
                 record.project_name, save_frame=record.save_frame, save_ai=record.save_ai,
@@ -1937,6 +2058,11 @@ class ExperimentHandler:
             storage.update(storage_name=started["storage_name"], record_uuid=started["record_uuid"])
             run.recording_name = started["storage_name"]
             await self._push()
+        run.growth_id = await growth.begin_sequence(
+            {**ref, "sequence_id": row.get("sequence_id")}, no_sample=run.no_sample,
+            actor=current_actor.get(),
+            request={"op": "run_sequence", **{k: ref[k] for k in ("name", "version", "content_hash")},
+                     "no_sample": run.no_sample, "record": record.model_dump() if record else None})
         try:
             result = await m.run_sequence(row, on_status, on_event)
             await close_layer(tracker.finish())
@@ -1958,6 +2084,8 @@ class ExperimentHandler:
                 await close_layer(tracker.finish())
             except Exception:
                 log.exception("sequence %s: could not record its last layer", run.name)
+            outcome = {"finished": "ok", "cancelled": "cancelled"}.get(run.state, "failed")
+            await growth.end_sequence(outcome, run.message or run.state)
             if record is not None:
                 try:
                     await m.end_storage()

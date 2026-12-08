@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: a41e6689e9041b17
+# contract_hash: 1cca6f749890c70d
 
 """Generated clients for the experiment node."""
 
@@ -19,7 +19,7 @@ from lumi.base.mq import CapabilityClient
 from lumi.contracts.experiment import DRIVER
 from lumi.contracts.payloads.chamber import LogEntry
 from lumi.contracts.payloads.common import Ack, Empty
-from lumi.contracts.payloads.experiment import AddMeasurement, AddRheedBox, Anneal, AttachMeasurementFile, AutoAlignMaskCenter, BeginSetLaserPower, CancelTask, CancelTaskResult, CenterMaskPos, CheckLogging, CheckMiMode, ConfirmCenterMask, ConfirmLaserPower, ConfirmLaserTest, ConfirmMaskCenter, ConfirmProceed, CoolDown, CurrentSubstrateResponse, CurrentTarget, EndStorage, ExperimentId, ExperimentInfo, ExperimentList, ExperimentRecordId, ExperimentState, FinishCurrentPixel, FinishExperimentRecord, FinishRheedOn, GetSequence, LaserPowerResult, LaserSettings, LaserTest, LaserTestList, ListExperiments, ListLaserTests, ListMeasurements, ListQuery, ListRecords, ListSamples, ListSequences, ListSnapshots, ListSteps, ListSubstrates, LoggingAlive, LoggingStatus, MaskAlignResult, MaskPosition, MeasurementFileId, MeasurementFileInfo, MeasurementId, MeasurementInfo, MeasurementList, MfcQuery, MfcStatus, MiModeStatus, MotorFree, MoveMask, MoveTo, PendingStatus, PerformDeposition, PerformPreablation, PixelCheckStatus, PixelIndex, PixelMoveResult, PressureControlResult, PressureReading, ProjectId, ProjectInfo, ProjectList, PumpStatus, RecordId, RecordInfo, RecordList, RegisterProject, RegisterSubstrate, RemoveRheedBox, ReopenPosition, ReopenResult, ResolvePixelCheck, ResumeSubstrate, RetireExperiment, RetireMeasurement, RetireMeasurementFile, RetireProject, RetireRecord, RetireSnapshot, RetireSubstrate, RheedBoxResult, RheedGunResult, RheedOn, RunSequence, SampleAngle, SampleDetail, SampleId, SampleInfo, SampleList, SaveSequence, SequenceInfo, SequenceList, SequenceRef, SetLaserEnergy, SetLaserHv, SetMfcControl, SetMfcFlow, SetPressureControl, SetPressureSetpoint, SetRheedGain, SetTarget, SetTargetPreablation, SnapshotId, SnapshotInfo, SnapshotList, StartMiLogging, StartStorage, StepList, StopDeposition, StopDepositionResult, StorageResult, SubstrateId, SubstrateInfo, SubstrateList, TakeSnapshot, TargetId, TargetMap, TargetName, TargetPreablation, TargetPreablationList, TaskAck, TaskEvent, TemperatureReading, ToTemperature, TurnOffHeatingLaser, UpdateExperiment, UpdateMeasurement, UpdateProject, UpdateRecord, UpdateSample, UpdateSubstrate, ValveStatus
+from lumi.contracts.payloads.experiment import AddMeasurement, AddRheedBox, Anneal, AttachMeasurementFile, AutoAlignMaskCenter, BeginSetLaserPower, CancelTask, CancelTaskResult, CenterMaskPos, CheckLogging, CheckMiMode, ConfirmCenterMask, ConfirmLaserPower, ConfirmLaserTest, ConfirmMaskCenter, ConfirmProceed, CoolDown, CurrentSubstrateResponse, CurrentTarget, EndStorage, ExperimentId, ExperimentInfo, ExperimentList, ExperimentRecordId, ExperimentState, FinishCurrentPixel, FinishExperimentRecord, FinishRheedOn, GetSequence, GrowthId, GrowthInfo, GrowthList, LaserPowerResult, LaserSettings, LaserTest, LaserTestList, ListExperiments, ListGrowths, ListLaserTests, ListMeasurements, ListQuery, ListRecords, ListSamples, ListSequences, ListSnapshots, ListSteps, ListSubstrates, LoggingAlive, LoggingStatus, MaskAlignResult, MaskPosition, MeasurementFileId, MeasurementFileInfo, MeasurementId, MeasurementInfo, MeasurementList, MfcQuery, MfcStatus, MiModeStatus, MotorFree, MoveMask, MoveTo, PendingStatus, PerformDeposition, PerformPreablation, PixelCheckStatus, PixelIndex, PixelMoveResult, PressureControlResult, PressureReading, ProjectId, ProjectInfo, ProjectList, PumpStatus, RecordId, RecordInfo, RecordList, RegisterProject, RegisterSubstrate, RemoveRheedBox, ReopenPosition, ReopenResult, ResolvePixelCheck, ResumeSubstrate, RetireExperiment, RetireGrowth, RetireMeasurement, RetireMeasurementFile, RetireProject, RetireRecord, RetireSnapshot, RetireSubstrate, RheedBoxResult, RheedGunResult, RheedOn, RunSequence, SampleAngle, SampleDetail, SampleId, SampleInfo, SampleList, SaveSequence, SequenceInfo, SequenceList, SequenceRef, SetLaserEnergy, SetLaserHv, SetMfcControl, SetMfcFlow, SetPressureControl, SetPressureSetpoint, SetRheedGain, SetTarget, SetTargetPreablation, SnapshotId, SnapshotInfo, SnapshotList, StartMiLogging, StartStorage, StepList, StopDeposition, StopDepositionResult, StorageResult, SubstrateId, SubstrateInfo, SubstrateList, TakeSnapshot, TargetId, TargetMap, TargetName, TargetPreablation, TargetPreablationList, TaskAck, TaskEvent, TemperatureReading, ToTemperature, TurnOffHeatingLaser, UpdateExperiment, UpdateGrowth, UpdateMeasurement, UpdateProject, UpdateRecord, UpdateSample, UpdateSubstrate, ValveStatus
 
 
 class ExperimentDriverClient(CapabilityClient):
@@ -120,8 +120,24 @@ class ExperimentDriverClient(CapabilityClient):
         """Hide a project from listings. Its experiments are untouched and stay readable; retire=false restores it."""
         return await self.call("retire_project", req)  # type: ignore[return-value]
 
+    async def list_growths(self, req: ListGrowths) -> GrowthList:
+        """The growth record, newest first: one entry per sequence run, per set of depositions made on one sample (ended by finish_current_pixel / finish_substrate, a deposition on another sample, a sequence, or 12 h with no fire; a recording per layer is still one growth), or per spell of fires made outside Lumi's ops ('manual'), each with its layers (bottom-up) and recording names. Written by the driver as the chamber fires, failed and cancelled runs included (outcome). Filter by sample, substrate, project, kind, run_id, outcome or a time window. Growths from before this record existed are rebuilt from the experiment rows (outcome 'migrated', no trains)."""
+        return await self.call("list_growths", req)  # type: ignore[return-value]
+
+    async def get_growth(self, req: GrowthId) -> GrowthInfo:
+        """One growth with its layers and every train (fire): pulses asked and fired, slot and material, the sample angle, the mask at both ends, temperature and pressure at both ends, the excimer's energy. The recording holds the full detail."""
+        return await self.call("get_growth", req)  # type: ignore[return-value]
+
+    async def update_growth(self, req: UpdateGrowth) -> GrowthInfo:
+        """File a growth under the right project, add notes, or correct the pyrometer emissivity. What happened (layers, trains) is not editable."""
+        return await self.call("update_growth", req)  # type: ignore[return-value]
+
+    async def retire_growth(self, req: RetireGrowth) -> GrowthInfo:
+        """Mark a growth as recorded by mistake; it stops counting, which hands its pixel position back. Nothing is deleted; retire=false restores it."""
+        return await self.call("retire_growth", req)  # type: ignore[return-value]
+
     async def list_experiments(self, req: ListExperiments) -> ExperimentList:
-        """Recorded growths, newest first, optionally narrowed to one substrate or project and to a time window."""
+        """The older per-layer experiment rows, newest first, optionally narrowed to one substrate or project and to a time window. Still written beside the growth record while clients move over; list_growths is the record."""
         return await self.call("list_experiments", req)  # type: ignore[return-value]
 
     async def get_experiment(self, req: ExperimentId) -> ExperimentInfo:
@@ -336,7 +352,7 @@ class ExperimentDriverClient(CapabilityClient):
         return await self.call("end_storage", req)  # type: ignore[return-value]
 
     async def finish_experiment_record(self, req: FinishExperimentRecord) -> ExperimentRecordId:
-        """Call driver.finish_experiment_record."""
+        """Write the older experiment row for a deposition, with the conditions given. The growth record itself (list_growths) is written by the driver as it fires and needs nothing from this; the row is kept, and linked to the growth layer it describes, while clients move over to growths."""
         return await self.call("finish_experiment_record", req)  # type: ignore[return-value]
 
     async def to_temperature(self, req: ToTemperature) -> TaskAck:
@@ -352,7 +368,7 @@ class ExperimentDriverClient(CapabilityClient):
         return await self.call("perform_preablation", req)  # type: ignore[return-value]
 
     async def perform_deposition(self, req: PerformDeposition) -> TaskAck:
-        """Call driver.perform_deposition."""
+        """Select the target, open the shutter and fire. The fire is recorded as it happens: a train of the sample's open deposition growth (list_growths), one growth per sample per recording, so a bilayer from two calls is one growth with two layers. A dry run fires nothing and is recorded as a dry-run growth."""
         return await self.call("perform_deposition", req)  # type: ignore[return-value]
 
     async def anneal(self, req: Anneal) -> TaskAck:
@@ -408,7 +424,7 @@ class ExperimentDriverClient(CapabilityClient):
         return await self.call("approve_sequence", req)  # type: ignore[return-value]
 
     async def run_sequence(self, req: RunSequence) -> TaskAck:
-        """Run one approved version on pld-service; refused if that version is not approved. Returns a TaskAck at once; progress is `sequence` in the driver state and each step goes in the step journal. meter_energy steps need today's laser test. While it runs pld-service refuses every other operation, from every client, except stop_fire, stop_motors (which cancels it), the RHEED all-offs and pause/cancel. A failed step ends the run; nothing is undone or retried. stop_deposition and cancel_task cancel it. Needs a substrate and project loaded (no_sample=true for a rehearsal). Each fire with the shutter open grows a layer of the selected target's material (consecutive fires on one material merge): a sequence_layer journal row and a growth record with the sequence ref, as perform_deposition plus finish_experiment_record would. record={project_name, ...} wraps the run in a recording."""
+        """Run one approved version on pld-service; refused if that version is not approved. Returns a TaskAck at once; progress is `sequence` in the driver state and each step goes in the step journal. meter_energy steps need today's laser test. While it runs pld-service refuses every other operation, from every client, except stop_fire, stop_motors (which cancels it), the RHEED all-offs and pause/cancel. A failed step ends the run; nothing is undone or retried. stop_deposition and cancel_task cancel it. Needs a substrate and project loaded (no_sample=true for a rehearsal). Each fire with the shutter open grows a layer of the selected target's material (consecutive fires on one material merge): a sequence_layer journal row, an experiment row with the sequence ref, and a layer of the run's growth (state.sequence.growth_id; get_growth), whose trains are each fire. record={project_name, ...} wraps the run in a recording."""
         return await self.call("run_sequence", req)  # type: ignore[return-value]
 
     async def pause_sequence(self) -> Ack:
@@ -488,7 +504,7 @@ class ExperimentDriverClient(CapabilityClient):
         return await self.call("list_samples", req)  # type: ignore[return-value]
 
     async def get_sample(self, req: SampleId) -> SampleDetail:
-        """One sample plus its layer stack, bottom-up. The stack is derived from the deposition steps that succeeded on it, so it reflects what was actually grown rather than what was planned."""
+        """One sample plus its layer stack, bottom-up. The stack is derived from the deposition steps that succeeded on it, so it reflects what was actually grown rather than what was planned. Each layer names its growth (growth_id, layer_seq) for get_growth."""
         return await self.call("get_sample", req)  # type: ignore[return-value]
 
     async def sample_history(self, req: ListSteps) -> StepList:

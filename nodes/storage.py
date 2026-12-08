@@ -43,9 +43,11 @@ async def main(args: argparse.Namespace) -> None:
     # mounted with empty sources and filled in once the node is connected.
     handler = StorageHandler(sources={}, registry_client=None, root_folder=args.root)
     node.mount("storage", handler)
-    # Reads the same folder the recorder writes, and stays off the file being written.
+    # Reads the same folder the recorder writes, then the archive folders old recordings
+    # are moved to ([storage.tiering]), and stays off the file being written.
     node.mount("archive", ArchiveHandler(RecordingArchive(
-        handler.root_folder, live_name=lambda: handler.project_name,
+        handler.root_folder, archive_roots=handler.tiering_cfg.read_roots(handler.root_folder)[1:],
+        live_name=lambda: handler.project_name,
         live_writer=lambda: handler.writer,
     )))
     await node.start()
@@ -89,8 +91,25 @@ async def main(args: argparse.Namespace) -> None:
 
     deps_task = asyncio.create_task(watch_deps(), name="storage-deps")
 
+    async def watch_disk() -> None:
+        """Free space, its warnings, frames off/on, and the archive mover's passes
+        (lumi.storage.tiering). A failed look is logged and the next one tried."""
+        while True:
+            try:
+                await handler.check_disk()
+            except Exception:
+                log.exception("disk check failed")
+            await asyncio.sleep(handler.disk_check_interval())
+
+    disk_task = asyncio.create_task(watch_disk(), name="storage-disk")
+    cfg = handler.tiering_cfg
+    log.info("recordings in %s; archive tiering %s (%s)", handler.root_folder,
+             "on" if cfg.enabled else "off",
+             ", ".join(f"{p.hot} -> {p.cold}" for p in cfg.pairs) or "no pairs")
+
     async def stop_clients() -> None:
         deps_task.cancel()
+        disk_task.cancel()
         for client in (*sources.values(), registry):
             await client.stop()
 
@@ -105,6 +124,9 @@ async def main(args: argparse.Namespace) -> None:
             log.warning("draining while recording %r -- closing the file", handler.project_name)
             await handler.stop_recording(Empty())
         await node.drain()
+        # The last recording's checksum is written; a move in progress stops at its
+        # next chunk with its source kept.
+        await handler.close()
 
 
 def cli() -> None:

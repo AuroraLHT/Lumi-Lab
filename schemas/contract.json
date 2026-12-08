@@ -13026,6 +13026,3573 @@
             "response_codec": "json"
           },
           {
+            "name": "list_growths",
+            "request": {
+              "properties": {
+                "include_retired": {
+                  "default": false,
+                  "title": "Include Retired",
+                  "type": "boolean"
+                },
+                "kind": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Kind"
+                },
+                "limit": {
+                  "default": 100,
+                  "title": "Limit",
+                  "type": "integer"
+                },
+                "offset": {
+                  "default": 0,
+                  "title": "Offset",
+                  "type": "integer"
+                },
+                "order": {
+                  "default": "desc",
+                  "title": "Order",
+                  "type": "string"
+                },
+                "outcome": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Outcome"
+                },
+                "project_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Project Id"
+                },
+                "run_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Run Id"
+                },
+                "sample_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sample Id"
+                },
+                "search": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Search"
+                },
+                "since": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Since"
+                },
+                "substrate_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Substrate Id"
+                },
+                "until": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Until"
+                }
+              },
+              "title": "ListGrowths",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "$defs": {
+                "GrowthInfo": {
+                  "description": "One growth: a sequence run, the depositions made on one sample (until it is\nfinished, another sample is grown on, or 12 h pass with no fire; however many\nrecordings), or fires made outside Lumi's ops ('manual'). Written by the driver as\nthe chamber fires; `layers` bottom-up, `trains` (get_growth) in firing order.",
+                  "properties": {
+                    "actor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Actor"
+                    },
+                    "ended_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Ended At"
+                    },
+                    "ended_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Ended At Iso"
+                    },
+                    "growth_id": {
+                      "title": "Growth Id",
+                      "type": "integer"
+                    },
+                    "growth_uuid": {
+                      "default": "",
+                      "title": "Growth Uuid",
+                      "type": "string"
+                    },
+                    "is_dryrun": {
+                      "default": false,
+                      "title": "Is Dryrun",
+                      "type": "boolean"
+                    },
+                    "kind": {
+                      "default": "deposition",
+                      "description": "deposition, sequence or manual",
+                      "title": "Kind",
+                      "type": "string"
+                    },
+                    "laser_meter_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Laser Meter Mj"
+                    },
+                    "laser_meter_ratio": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Laser Meter Ratio"
+                    },
+                    "laser_source_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Laser Source Mj"
+                    },
+                    "laser_test_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Laser Test Id"
+                    },
+                    "layers": {
+                      "items": {
+                        "$ref": "#/$defs/GrowthLayerInfo"
+                      },
+                      "title": "Layers",
+                      "type": "array"
+                    },
+                    "message": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Message"
+                    },
+                    "no_sample": {
+                      "default": false,
+                      "description": "A rehearsal with no sample loaded",
+                      "title": "No Sample",
+                      "type": "boolean"
+                    },
+                    "notes": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Notes"
+                    },
+                    "outcome": {
+                      "default": "running",
+                      "description": "running, ok, failed, cancelled; interrupted = the node stopped under it; migrated = rebuilt from experiment rows",
+                      "title": "Outcome",
+                      "type": "string"
+                    },
+                    "pixel_index": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pixel Index"
+                    },
+                    "project_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Project Id"
+                    },
+                    "pyrometer_emissivity": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pyrometer Emissivity"
+                    },
+                    "recordings": {
+                      "description": "Recording names (storage finds them)",
+                      "items": {
+                        "type": "string"
+                      },
+                      "title": "Recordings",
+                      "type": "array"
+                    },
+                    "request": {
+                      "additionalProperties": true,
+                      "description": "What was asked: the ops that made it, the heater's goal and ramp at the start",
+                      "title": "Request",
+                      "type": "object"
+                    },
+                    "run_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Run Id"
+                    },
+                    "sample_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Sample Id"
+                    },
+                    "sample_zero": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "pld-service's sample zero at the start (raw deg)",
+                      "title": "Sample Zero"
+                    },
+                    "sequence_hash": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Sequence Hash"
+                    },
+                    "sequence_name": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Sequence Name"
+                    },
+                    "sequence_version": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Sequence Version"
+                    },
+                    "started_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At"
+                    },
+                    "started_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At Iso"
+                    },
+                    "state": {
+                      "default": "active",
+                      "title": "State",
+                      "type": "string"
+                    },
+                    "substrate_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Substrate Id"
+                    },
+                    "total_pulses": {
+                      "default": 0,
+                      "description": "Deposition pulses, all layers",
+                      "title": "Total Pulses",
+                      "type": "integer"
+                    },
+                    "trains": {
+                      "description": "get_growth only",
+                      "items": {
+                        "$ref": "#/$defs/GrowthTrainInfo"
+                      },
+                      "title": "Trains",
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "growth_id"
+                  ],
+                  "title": "GrowthInfo",
+                  "type": "object"
+                },
+                "GrowthLayerInfo": {
+                  "description": "One material of the film: consecutive deposition fires on it, merged.",
+                  "properties": {
+                    "ended_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Ended At"
+                    },
+                    "growth_id": {
+                      "title": "Growth Id",
+                      "type": "integer"
+                    },
+                    "layer_id": {
+                      "title": "Layer Id",
+                      "type": "integer"
+                    },
+                    "legacy_experiment_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The experiment row it was, or was also written as",
+                      "title": "Legacy Experiment Id"
+                    },
+                    "mask_position": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask Position"
+                    },
+                    "material": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Material"
+                    },
+                    "meter_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Laser pulse energy at the meter, mJ",
+                      "title": "Meter Mj"
+                    },
+                    "num_pulse": {
+                      "default": 0,
+                      "title": "Num Pulse",
+                      "type": "integer"
+                    },
+                    "pressure": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Torr, at its first fire",
+                      "title": "Pressure"
+                    },
+                    "pressure_max": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Max"
+                    },
+                    "pressure_min": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Min"
+                    },
+                    "rate_hz": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Rate Hz"
+                    },
+                    "sample_angle": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Sample Angle"
+                    },
+                    "seq": {
+                      "default": 0,
+                      "description": "Bottom-up within the growth, from 0",
+                      "title": "Seq",
+                      "type": "integer"
+                    },
+                    "source_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The excimer's energy set point, mJ",
+                      "title": "Source Mj"
+                    },
+                    "started_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At"
+                    },
+                    "started_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At Iso"
+                    },
+                    "step_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The journal step that grew it (sequence_layer or the first perform_deposition)",
+                      "title": "Step Id"
+                    },
+                    "target_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Target Id"
+                    },
+                    "temperature": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "C, at its first fire",
+                      "title": "Temperature"
+                    },
+                    "temperature_max": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Max"
+                    },
+                    "temperature_min": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Min"
+                    }
+                  },
+                  "required": [
+                    "layer_id",
+                    "growth_id"
+                  ],
+                  "title": "GrowthLayerInfo",
+                  "type": "object"
+                },
+                "GrowthTrainInfo": {
+                  "description": "One fire, read off the chamber as it started and as it ended.",
+                  "properties": {
+                    "ended_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Ended At"
+                    },
+                    "excimer_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The excimer's measured average as it ended, mJ",
+                      "title": "Excimer Mj"
+                    },
+                    "kind": {
+                      "default": "deposition",
+                      "description": "deposition (shutter away, part of a layer) or preablation (shutter in front)",
+                      "title": "Kind",
+                      "type": "string"
+                    },
+                    "layer_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Layer Id"
+                    },
+                    "mask_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask End"
+                    },
+                    "mask_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask Start"
+                    },
+                    "material": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Material"
+                    },
+                    "ok": {
+                      "default": true,
+                      "title": "Ok",
+                      "type": "boolean"
+                    },
+                    "pressure_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure End"
+                    },
+                    "pressure_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Start"
+                    },
+                    "pulses_fired": {
+                      "default": 0,
+                      "title": "Pulses Fired",
+                      "type": "integer"
+                    },
+                    "pulses_requested": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pulses Requested"
+                    },
+                    "rate_hz": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Rate Hz"
+                    },
+                    "sample_angle": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "deg, as the fire started",
+                      "title": "Sample Angle"
+                    },
+                    "seq": {
+                      "default": 0,
+                      "description": "Order within the growth, from 0",
+                      "title": "Seq",
+                      "type": "integer"
+                    },
+                    "started_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At"
+                    },
+                    "step_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The journal step of the op that fired it",
+                      "title": "Step Id"
+                    },
+                    "target_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Target Id"
+                    },
+                    "temperature_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature End"
+                    },
+                    "temperature_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Start"
+                    },
+                    "train_id": {
+                      "title": "Train Id",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "train_id"
+                  ],
+                  "title": "GrowthTrainInfo",
+                  "type": "object"
+                },
+                "PageInfo": {
+                  "description": "What a pager needs that the returned rows do not say: how many matched in\ntotal, and which slice of them this is.",
+                  "properties": {
+                    "has_more": {
+                      "default": false,
+                      "title": "Has More",
+                      "type": "boolean"
+                    },
+                    "limit": {
+                      "default": 100,
+                      "title": "Limit",
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "default": 0,
+                      "title": "Offset",
+                      "type": "integer"
+                    },
+                    "total": {
+                      "default": 0,
+                      "title": "Total",
+                      "type": "integer"
+                    }
+                  },
+                  "title": "PageInfo",
+                  "type": "object"
+                }
+              },
+              "properties": {
+                "growths": {
+                  "default": [],
+                  "items": {
+                    "$ref": "#/$defs/GrowthInfo"
+                  },
+                  "title": "Growths",
+                  "type": "array"
+                },
+                "page": {
+                  "$ref": "#/$defs/PageInfo",
+                  "default": {
+                    "has_more": false,
+                    "limit": 100,
+                    "offset": 0,
+                    "total": 0
+                  }
+                }
+              },
+              "title": "GrowthList",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "get_growth",
+            "request": {
+              "properties": {
+                "growth_id": {
+                  "title": "Growth Id",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "growth_id"
+              ],
+              "title": "GrowthId",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "$defs": {
+                "GrowthLayerInfo": {
+                  "description": "One material of the film: consecutive deposition fires on it, merged.",
+                  "properties": {
+                    "ended_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Ended At"
+                    },
+                    "growth_id": {
+                      "title": "Growth Id",
+                      "type": "integer"
+                    },
+                    "layer_id": {
+                      "title": "Layer Id",
+                      "type": "integer"
+                    },
+                    "legacy_experiment_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The experiment row it was, or was also written as",
+                      "title": "Legacy Experiment Id"
+                    },
+                    "mask_position": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask Position"
+                    },
+                    "material": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Material"
+                    },
+                    "meter_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Laser pulse energy at the meter, mJ",
+                      "title": "Meter Mj"
+                    },
+                    "num_pulse": {
+                      "default": 0,
+                      "title": "Num Pulse",
+                      "type": "integer"
+                    },
+                    "pressure": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Torr, at its first fire",
+                      "title": "Pressure"
+                    },
+                    "pressure_max": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Max"
+                    },
+                    "pressure_min": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Min"
+                    },
+                    "rate_hz": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Rate Hz"
+                    },
+                    "sample_angle": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Sample Angle"
+                    },
+                    "seq": {
+                      "default": 0,
+                      "description": "Bottom-up within the growth, from 0",
+                      "title": "Seq",
+                      "type": "integer"
+                    },
+                    "source_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The excimer's energy set point, mJ",
+                      "title": "Source Mj"
+                    },
+                    "started_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At"
+                    },
+                    "started_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At Iso"
+                    },
+                    "step_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The journal step that grew it (sequence_layer or the first perform_deposition)",
+                      "title": "Step Id"
+                    },
+                    "target_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Target Id"
+                    },
+                    "temperature": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "C, at its first fire",
+                      "title": "Temperature"
+                    },
+                    "temperature_max": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Max"
+                    },
+                    "temperature_min": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Min"
+                    }
+                  },
+                  "required": [
+                    "layer_id",
+                    "growth_id"
+                  ],
+                  "title": "GrowthLayerInfo",
+                  "type": "object"
+                },
+                "GrowthTrainInfo": {
+                  "description": "One fire, read off the chamber as it started and as it ended.",
+                  "properties": {
+                    "ended_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Ended At"
+                    },
+                    "excimer_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The excimer's measured average as it ended, mJ",
+                      "title": "Excimer Mj"
+                    },
+                    "kind": {
+                      "default": "deposition",
+                      "description": "deposition (shutter away, part of a layer) or preablation (shutter in front)",
+                      "title": "Kind",
+                      "type": "string"
+                    },
+                    "layer_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Layer Id"
+                    },
+                    "mask_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask End"
+                    },
+                    "mask_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask Start"
+                    },
+                    "material": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Material"
+                    },
+                    "ok": {
+                      "default": true,
+                      "title": "Ok",
+                      "type": "boolean"
+                    },
+                    "pressure_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure End"
+                    },
+                    "pressure_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Start"
+                    },
+                    "pulses_fired": {
+                      "default": 0,
+                      "title": "Pulses Fired",
+                      "type": "integer"
+                    },
+                    "pulses_requested": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pulses Requested"
+                    },
+                    "rate_hz": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Rate Hz"
+                    },
+                    "sample_angle": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "deg, as the fire started",
+                      "title": "Sample Angle"
+                    },
+                    "seq": {
+                      "default": 0,
+                      "description": "Order within the growth, from 0",
+                      "title": "Seq",
+                      "type": "integer"
+                    },
+                    "started_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At"
+                    },
+                    "step_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The journal step of the op that fired it",
+                      "title": "Step Id"
+                    },
+                    "target_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Target Id"
+                    },
+                    "temperature_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature End"
+                    },
+                    "temperature_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Start"
+                    },
+                    "train_id": {
+                      "title": "Train Id",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "train_id"
+                  ],
+                  "title": "GrowthTrainInfo",
+                  "type": "object"
+                }
+              },
+              "description": "One growth: a sequence run, the depositions made on one sample (until it is\nfinished, another sample is grown on, or 12 h pass with no fire; however many\nrecordings), or fires made outside Lumi's ops ('manual'). Written by the driver as\nthe chamber fires; `layers` bottom-up, `trains` (get_growth) in firing order.",
+              "properties": {
+                "actor": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Actor"
+                },
+                "ended_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Ended At"
+                },
+                "ended_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Ended At Iso"
+                },
+                "growth_id": {
+                  "title": "Growth Id",
+                  "type": "integer"
+                },
+                "growth_uuid": {
+                  "default": "",
+                  "title": "Growth Uuid",
+                  "type": "string"
+                },
+                "is_dryrun": {
+                  "default": false,
+                  "title": "Is Dryrun",
+                  "type": "boolean"
+                },
+                "kind": {
+                  "default": "deposition",
+                  "description": "deposition, sequence or manual",
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "laser_meter_mj": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Meter Mj"
+                },
+                "laser_meter_ratio": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Meter Ratio"
+                },
+                "laser_source_mj": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Source Mj"
+                },
+                "laser_test_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Test Id"
+                },
+                "layers": {
+                  "items": {
+                    "$ref": "#/$defs/GrowthLayerInfo"
+                  },
+                  "title": "Layers",
+                  "type": "array"
+                },
+                "message": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Message"
+                },
+                "no_sample": {
+                  "default": false,
+                  "description": "A rehearsal with no sample loaded",
+                  "title": "No Sample",
+                  "type": "boolean"
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Notes"
+                },
+                "outcome": {
+                  "default": "running",
+                  "description": "running, ok, failed, cancelled; interrupted = the node stopped under it; migrated = rebuilt from experiment rows",
+                  "title": "Outcome",
+                  "type": "string"
+                },
+                "pixel_index": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Pixel Index"
+                },
+                "project_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Project Id"
+                },
+                "pyrometer_emissivity": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Pyrometer Emissivity"
+                },
+                "recordings": {
+                  "description": "Recording names (storage finds them)",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Recordings",
+                  "type": "array"
+                },
+                "request": {
+                  "additionalProperties": true,
+                  "description": "What was asked: the ops that made it, the heater's goal and ramp at the start",
+                  "title": "Request",
+                  "type": "object"
+                },
+                "run_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Run Id"
+                },
+                "sample_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sample Id"
+                },
+                "sample_zero": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "pld-service's sample zero at the start (raw deg)",
+                  "title": "Sample Zero"
+                },
+                "sequence_hash": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sequence Hash"
+                },
+                "sequence_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sequence Name"
+                },
+                "sequence_version": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sequence Version"
+                },
+                "started_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Started At"
+                },
+                "started_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Started At Iso"
+                },
+                "state": {
+                  "default": "active",
+                  "title": "State",
+                  "type": "string"
+                },
+                "substrate_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Substrate Id"
+                },
+                "total_pulses": {
+                  "default": 0,
+                  "description": "Deposition pulses, all layers",
+                  "title": "Total Pulses",
+                  "type": "integer"
+                },
+                "trains": {
+                  "description": "get_growth only",
+                  "items": {
+                    "$ref": "#/$defs/GrowthTrainInfo"
+                  },
+                  "title": "Trains",
+                  "type": "array"
+                }
+              },
+              "required": [
+                "growth_id"
+              ],
+              "title": "GrowthInfo",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "update_growth",
+            "request": {
+              "description": "What a person corrects on a growth: what it is filed under, and notes. What\nhappened (layers, trains) is the recorder's.",
+              "properties": {
+                "growth_id": {
+                  "title": "Growth Id",
+                  "type": "integer"
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Notes"
+                },
+                "project_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Project Id"
+                },
+                "pyrometer_emissivity": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 1,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Pyrometer Emissivity"
+                }
+              },
+              "required": [
+                "growth_id"
+              ],
+              "title": "UpdateGrowth",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "$defs": {
+                "GrowthLayerInfo": {
+                  "description": "One material of the film: consecutive deposition fires on it, merged.",
+                  "properties": {
+                    "ended_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Ended At"
+                    },
+                    "growth_id": {
+                      "title": "Growth Id",
+                      "type": "integer"
+                    },
+                    "layer_id": {
+                      "title": "Layer Id",
+                      "type": "integer"
+                    },
+                    "legacy_experiment_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The experiment row it was, or was also written as",
+                      "title": "Legacy Experiment Id"
+                    },
+                    "mask_position": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask Position"
+                    },
+                    "material": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Material"
+                    },
+                    "meter_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Laser pulse energy at the meter, mJ",
+                      "title": "Meter Mj"
+                    },
+                    "num_pulse": {
+                      "default": 0,
+                      "title": "Num Pulse",
+                      "type": "integer"
+                    },
+                    "pressure": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Torr, at its first fire",
+                      "title": "Pressure"
+                    },
+                    "pressure_max": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Max"
+                    },
+                    "pressure_min": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Min"
+                    },
+                    "rate_hz": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Rate Hz"
+                    },
+                    "sample_angle": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Sample Angle"
+                    },
+                    "seq": {
+                      "default": 0,
+                      "description": "Bottom-up within the growth, from 0",
+                      "title": "Seq",
+                      "type": "integer"
+                    },
+                    "source_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The excimer's energy set point, mJ",
+                      "title": "Source Mj"
+                    },
+                    "started_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At"
+                    },
+                    "started_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At Iso"
+                    },
+                    "step_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The journal step that grew it (sequence_layer or the first perform_deposition)",
+                      "title": "Step Id"
+                    },
+                    "target_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Target Id"
+                    },
+                    "temperature": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "C, at its first fire",
+                      "title": "Temperature"
+                    },
+                    "temperature_max": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Max"
+                    },
+                    "temperature_min": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Min"
+                    }
+                  },
+                  "required": [
+                    "layer_id",
+                    "growth_id"
+                  ],
+                  "title": "GrowthLayerInfo",
+                  "type": "object"
+                },
+                "GrowthTrainInfo": {
+                  "description": "One fire, read off the chamber as it started and as it ended.",
+                  "properties": {
+                    "ended_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Ended At"
+                    },
+                    "excimer_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The excimer's measured average as it ended, mJ",
+                      "title": "Excimer Mj"
+                    },
+                    "kind": {
+                      "default": "deposition",
+                      "description": "deposition (shutter away, part of a layer) or preablation (shutter in front)",
+                      "title": "Kind",
+                      "type": "string"
+                    },
+                    "layer_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Layer Id"
+                    },
+                    "mask_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask End"
+                    },
+                    "mask_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask Start"
+                    },
+                    "material": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Material"
+                    },
+                    "ok": {
+                      "default": true,
+                      "title": "Ok",
+                      "type": "boolean"
+                    },
+                    "pressure_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure End"
+                    },
+                    "pressure_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Start"
+                    },
+                    "pulses_fired": {
+                      "default": 0,
+                      "title": "Pulses Fired",
+                      "type": "integer"
+                    },
+                    "pulses_requested": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pulses Requested"
+                    },
+                    "rate_hz": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Rate Hz"
+                    },
+                    "sample_angle": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "deg, as the fire started",
+                      "title": "Sample Angle"
+                    },
+                    "seq": {
+                      "default": 0,
+                      "description": "Order within the growth, from 0",
+                      "title": "Seq",
+                      "type": "integer"
+                    },
+                    "started_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At"
+                    },
+                    "step_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The journal step of the op that fired it",
+                      "title": "Step Id"
+                    },
+                    "target_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Target Id"
+                    },
+                    "temperature_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature End"
+                    },
+                    "temperature_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Start"
+                    },
+                    "train_id": {
+                      "title": "Train Id",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "train_id"
+                  ],
+                  "title": "GrowthTrainInfo",
+                  "type": "object"
+                }
+              },
+              "description": "One growth: a sequence run, the depositions made on one sample (until it is\nfinished, another sample is grown on, or 12 h pass with no fire; however many\nrecordings), or fires made outside Lumi's ops ('manual'). Written by the driver as\nthe chamber fires; `layers` bottom-up, `trains` (get_growth) in firing order.",
+              "properties": {
+                "actor": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Actor"
+                },
+                "ended_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Ended At"
+                },
+                "ended_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Ended At Iso"
+                },
+                "growth_id": {
+                  "title": "Growth Id",
+                  "type": "integer"
+                },
+                "growth_uuid": {
+                  "default": "",
+                  "title": "Growth Uuid",
+                  "type": "string"
+                },
+                "is_dryrun": {
+                  "default": false,
+                  "title": "Is Dryrun",
+                  "type": "boolean"
+                },
+                "kind": {
+                  "default": "deposition",
+                  "description": "deposition, sequence or manual",
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "laser_meter_mj": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Meter Mj"
+                },
+                "laser_meter_ratio": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Meter Ratio"
+                },
+                "laser_source_mj": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Source Mj"
+                },
+                "laser_test_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Test Id"
+                },
+                "layers": {
+                  "items": {
+                    "$ref": "#/$defs/GrowthLayerInfo"
+                  },
+                  "title": "Layers",
+                  "type": "array"
+                },
+                "message": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Message"
+                },
+                "no_sample": {
+                  "default": false,
+                  "description": "A rehearsal with no sample loaded",
+                  "title": "No Sample",
+                  "type": "boolean"
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Notes"
+                },
+                "outcome": {
+                  "default": "running",
+                  "description": "running, ok, failed, cancelled; interrupted = the node stopped under it; migrated = rebuilt from experiment rows",
+                  "title": "Outcome",
+                  "type": "string"
+                },
+                "pixel_index": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Pixel Index"
+                },
+                "project_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Project Id"
+                },
+                "pyrometer_emissivity": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Pyrometer Emissivity"
+                },
+                "recordings": {
+                  "description": "Recording names (storage finds them)",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Recordings",
+                  "type": "array"
+                },
+                "request": {
+                  "additionalProperties": true,
+                  "description": "What was asked: the ops that made it, the heater's goal and ramp at the start",
+                  "title": "Request",
+                  "type": "object"
+                },
+                "run_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Run Id"
+                },
+                "sample_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sample Id"
+                },
+                "sample_zero": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "pld-service's sample zero at the start (raw deg)",
+                  "title": "Sample Zero"
+                },
+                "sequence_hash": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sequence Hash"
+                },
+                "sequence_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sequence Name"
+                },
+                "sequence_version": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sequence Version"
+                },
+                "started_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Started At"
+                },
+                "started_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Started At Iso"
+                },
+                "state": {
+                  "default": "active",
+                  "title": "State",
+                  "type": "string"
+                },
+                "substrate_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Substrate Id"
+                },
+                "total_pulses": {
+                  "default": 0,
+                  "description": "Deposition pulses, all layers",
+                  "title": "Total Pulses",
+                  "type": "integer"
+                },
+                "trains": {
+                  "description": "get_growth only",
+                  "items": {
+                    "$ref": "#/$defs/GrowthTrainInfo"
+                  },
+                  "title": "Trains",
+                  "type": "array"
+                }
+              },
+              "required": [
+                "growth_id"
+              ],
+              "title": "GrowthInfo",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "retire_growth",
+            "request": {
+              "properties": {
+                "growth_id": {
+                  "title": "Growth Id",
+                  "type": "integer"
+                },
+                "retire": {
+                  "default": true,
+                  "title": "Retire",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "growth_id"
+              ],
+              "title": "RetireGrowth",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "$defs": {
+                "GrowthLayerInfo": {
+                  "description": "One material of the film: consecutive deposition fires on it, merged.",
+                  "properties": {
+                    "ended_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Ended At"
+                    },
+                    "growth_id": {
+                      "title": "Growth Id",
+                      "type": "integer"
+                    },
+                    "layer_id": {
+                      "title": "Layer Id",
+                      "type": "integer"
+                    },
+                    "legacy_experiment_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The experiment row it was, or was also written as",
+                      "title": "Legacy Experiment Id"
+                    },
+                    "mask_position": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask Position"
+                    },
+                    "material": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Material"
+                    },
+                    "meter_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Laser pulse energy at the meter, mJ",
+                      "title": "Meter Mj"
+                    },
+                    "num_pulse": {
+                      "default": 0,
+                      "title": "Num Pulse",
+                      "type": "integer"
+                    },
+                    "pressure": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Torr, at its first fire",
+                      "title": "Pressure"
+                    },
+                    "pressure_max": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Max"
+                    },
+                    "pressure_min": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Min"
+                    },
+                    "rate_hz": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Rate Hz"
+                    },
+                    "sample_angle": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Sample Angle"
+                    },
+                    "seq": {
+                      "default": 0,
+                      "description": "Bottom-up within the growth, from 0",
+                      "title": "Seq",
+                      "type": "integer"
+                    },
+                    "source_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The excimer's energy set point, mJ",
+                      "title": "Source Mj"
+                    },
+                    "started_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At"
+                    },
+                    "started_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At Iso"
+                    },
+                    "step_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The journal step that grew it (sequence_layer or the first perform_deposition)",
+                      "title": "Step Id"
+                    },
+                    "target_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Target Id"
+                    },
+                    "temperature": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "C, at its first fire",
+                      "title": "Temperature"
+                    },
+                    "temperature_max": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Max"
+                    },
+                    "temperature_min": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Min"
+                    }
+                  },
+                  "required": [
+                    "layer_id",
+                    "growth_id"
+                  ],
+                  "title": "GrowthLayerInfo",
+                  "type": "object"
+                },
+                "GrowthTrainInfo": {
+                  "description": "One fire, read off the chamber as it started and as it ended.",
+                  "properties": {
+                    "ended_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Ended At"
+                    },
+                    "excimer_mj": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The excimer's measured average as it ended, mJ",
+                      "title": "Excimer Mj"
+                    },
+                    "kind": {
+                      "default": "deposition",
+                      "description": "deposition (shutter away, part of a layer) or preablation (shutter in front)",
+                      "title": "Kind",
+                      "type": "string"
+                    },
+                    "layer_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Layer Id"
+                    },
+                    "mask_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask End"
+                    },
+                    "mask_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Mask Start"
+                    },
+                    "material": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Material"
+                    },
+                    "ok": {
+                      "default": true,
+                      "title": "Ok",
+                      "type": "boolean"
+                    },
+                    "pressure_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure End"
+                    },
+                    "pressure_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pressure Start"
+                    },
+                    "pulses_fired": {
+                      "default": 0,
+                      "title": "Pulses Fired",
+                      "type": "integer"
+                    },
+                    "pulses_requested": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Pulses Requested"
+                    },
+                    "rate_hz": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Rate Hz"
+                    },
+                    "sample_angle": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "deg, as the fire started",
+                      "title": "Sample Angle"
+                    },
+                    "seq": {
+                      "default": 0,
+                      "description": "Order within the growth, from 0",
+                      "title": "Seq",
+                      "type": "integer"
+                    },
+                    "started_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Started At"
+                    },
+                    "step_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The journal step of the op that fired it",
+                      "title": "Step Id"
+                    },
+                    "target_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Target Id"
+                    },
+                    "temperature_end": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature End"
+                    },
+                    "temperature_start": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Temperature Start"
+                    },
+                    "train_id": {
+                      "title": "Train Id",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "train_id"
+                  ],
+                  "title": "GrowthTrainInfo",
+                  "type": "object"
+                }
+              },
+              "description": "One growth: a sequence run, the depositions made on one sample (until it is\nfinished, another sample is grown on, or 12 h pass with no fire; however many\nrecordings), or fires made outside Lumi's ops ('manual'). Written by the driver as\nthe chamber fires; `layers` bottom-up, `trains` (get_growth) in firing order.",
+              "properties": {
+                "actor": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Actor"
+                },
+                "ended_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Ended At"
+                },
+                "ended_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Ended At Iso"
+                },
+                "growth_id": {
+                  "title": "Growth Id",
+                  "type": "integer"
+                },
+                "growth_uuid": {
+                  "default": "",
+                  "title": "Growth Uuid",
+                  "type": "string"
+                },
+                "is_dryrun": {
+                  "default": false,
+                  "title": "Is Dryrun",
+                  "type": "boolean"
+                },
+                "kind": {
+                  "default": "deposition",
+                  "description": "deposition, sequence or manual",
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "laser_meter_mj": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Meter Mj"
+                },
+                "laser_meter_ratio": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Meter Ratio"
+                },
+                "laser_source_mj": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Source Mj"
+                },
+                "laser_test_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Laser Test Id"
+                },
+                "layers": {
+                  "items": {
+                    "$ref": "#/$defs/GrowthLayerInfo"
+                  },
+                  "title": "Layers",
+                  "type": "array"
+                },
+                "message": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Message"
+                },
+                "no_sample": {
+                  "default": false,
+                  "description": "A rehearsal with no sample loaded",
+                  "title": "No Sample",
+                  "type": "boolean"
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Notes"
+                },
+                "outcome": {
+                  "default": "running",
+                  "description": "running, ok, failed, cancelled; interrupted = the node stopped under it; migrated = rebuilt from experiment rows",
+                  "title": "Outcome",
+                  "type": "string"
+                },
+                "pixel_index": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Pixel Index"
+                },
+                "project_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Project Id"
+                },
+                "pyrometer_emissivity": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Pyrometer Emissivity"
+                },
+                "recordings": {
+                  "description": "Recording names (storage finds them)",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Recordings",
+                  "type": "array"
+                },
+                "request": {
+                  "additionalProperties": true,
+                  "description": "What was asked: the ops that made it, the heater's goal and ramp at the start",
+                  "title": "Request",
+                  "type": "object"
+                },
+                "run_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Run Id"
+                },
+                "sample_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sample Id"
+                },
+                "sample_zero": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "pld-service's sample zero at the start (raw deg)",
+                  "title": "Sample Zero"
+                },
+                "sequence_hash": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sequence Hash"
+                },
+                "sequence_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sequence Name"
+                },
+                "sequence_version": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Sequence Version"
+                },
+                "started_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Started At"
+                },
+                "started_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Started At Iso"
+                },
+                "state": {
+                  "default": "active",
+                  "title": "State",
+                  "type": "string"
+                },
+                "substrate_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Substrate Id"
+                },
+                "total_pulses": {
+                  "default": 0,
+                  "description": "Deposition pulses, all layers",
+                  "title": "Total Pulses",
+                  "type": "integer"
+                },
+                "trains": {
+                  "description": "get_growth only",
+                  "items": {
+                    "$ref": "#/$defs/GrowthTrainInfo"
+                  },
+                  "title": "Trains",
+                  "type": "array"
+                }
+              },
+              "required": [
+                "growth_id"
+              ],
+              "title": "GrowthInfo",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
             "name": "list_experiments",
             "request": {
               "properties": {
@@ -15560,9 +19127,33 @@
                   "title": "Files",
                   "type": "array"
                 },
+                "growth_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Growth Id"
+                },
                 "kind": {
                   "title": "Kind",
                   "type": "string"
+                },
+                "layer_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Layer Id"
                 },
                 "measurement_id": {
                   "title": "Measurement Id",
@@ -15977,9 +19568,33 @@
                   "title": "Files",
                   "type": "array"
                 },
+                "growth_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Growth Id"
+                },
                 "kind": {
                   "title": "Kind",
                   "type": "string"
+                },
+                "layer_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Layer Id"
                 },
                 "measurement_id": {
                   "title": "Measurement Id",
@@ -16267,9 +19882,33 @@
                   "title": "Files",
                   "type": "array"
                 },
+                "growth_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Growth Id"
+                },
                 "kind": {
                   "title": "Kind",
                   "type": "string"
+                },
+                "layer_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Layer Id"
                 },
                 "measurement_id": {
                   "title": "Measurement Id",
@@ -22297,10 +25936,48 @@
                 "LayerInfo": {
                   "description": "One layer of the stack. Derived from the deposition steps that succeeded on\nthis sample, never stored -- see GrowthDB.get_layer_stack.",
                   "properties": {
+                    "growth_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "The growth it is a layer of (get_growth)",
+                      "title": "Growth Id"
+                    },
                     "is_dryrun": {
                       "default": false,
                       "title": "Is Dryrun",
                       "type": "boolean"
+                    },
+                    "layer_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Layer Id"
+                    },
+                    "layer_seq": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Its seq within that growth",
+                      "title": "Layer Seq"
                     },
                     "material": {
                       "anyOf": [
@@ -22893,9 +26570,35 @@
                   "title": "Detail",
                   "type": "object"
                 },
+                "growth_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "The growth it measures; default: the sample's latest",
+                  "title": "Growth Id"
+                },
                 "kind": {
                   "title": "Kind",
                   "type": "string"
+                },
+                "layer_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "The layer, if it measures one",
+                  "title": "Layer Id"
                 },
                 "record_id": {
                   "anyOf": [
@@ -23225,9 +26928,33 @@
                       "title": "Files",
                       "type": "array"
                     },
+                    "growth_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Growth Id"
+                    },
                     "kind": {
                       "title": "Kind",
                       "type": "string"
+                    },
+                    "layer_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Layer Id"
                     },
                     "measurement_id": {
                       "title": "Measurement Id",
@@ -23478,6 +27205,7 @@
             "get_current_target": "experiment.driver.req.get_current_target",
             "get_current_temperature": "experiment.driver.req.get_current_temperature",
             "get_experiment": "experiment.driver.req.get_experiment",
+            "get_growth": "experiment.driver.req.get_growth",
             "get_measurement": "experiment.driver.req.get_measurement",
             "get_mfc_status": "experiment.driver.req.get_mfc_status",
             "get_project": "experiment.driver.req.get_project",
@@ -23492,6 +27220,7 @@
             "initiate_heating_laser": "experiment.driver.req.initiate_heating_laser",
             "is_motor_free": "experiment.driver.req.is_motor_free",
             "list_experiments": "experiment.driver.req.list_experiments",
+            "list_growths": "experiment.driver.req.list_growths",
             "list_laser_tests": "experiment.driver.req.list_laser_tests",
             "list_measurements": "experiment.driver.req.list_measurements",
             "list_projects": "experiment.driver.req.list_projects",
@@ -23515,6 +27244,7 @@
             "resume_sequence": "experiment.driver.req.resume_sequence",
             "resume_substrate": "experiment.driver.req.resume_substrate",
             "retire_experiment": "experiment.driver.req.retire_experiment",
+            "retire_growth": "experiment.driver.req.retire_growth",
             "retire_measurement": "experiment.driver.req.retire_measurement",
             "retire_measurement_file": "experiment.driver.req.retire_measurement_file",
             "retire_project": "experiment.driver.req.retire_project",
@@ -23553,6 +27283,7 @@
             "turn_off_heating_laser": "experiment.driver.req.turn_off_heating_laser",
             "unload_substrate": "experiment.driver.req.unload_substrate",
             "update_experiment": "experiment.driver.req.update_experiment",
+            "update_growth": "experiment.driver.req.update_growth",
             "update_measurement": "experiment.driver.req.update_measurement",
             "update_project": "experiment.driver.req.update_project",
             "update_record": "experiment.driver.req.update_record",
@@ -23749,12 +27480,38 @@
                     }
                   ],
                   "default": null,
-                  "description": "Its growth record (none for a no_sample run)",
+                  "description": "Its experiment row (none for a no_sample run)",
                   "title": "Experiment Id"
+                },
+                "growth_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "The run's growth (get_growth)",
+                  "title": "Growth Id"
                 },
                 "laser_repetition_rate": {
                   "title": "Laser Repetition Rate",
                   "type": "number"
+                },
+                "layer_seq": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "This layer's seq in that growth",
+                  "title": "Layer Seq"
                 },
                 "meter_mj": {
                   "anyOf": [
@@ -23810,6 +27567,19 @@
                   "description": "Operations done, loops multiplied out",
                   "title": "Done",
                   "type": "integer"
+                },
+                "growth_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Its growth record (get_growth), as it is written",
+                  "title": "Growth Id"
                 },
                 "label": {
                   "default": "",
@@ -30009,6 +33779,20 @@
                   "title": "Context",
                   "type": "object"
                 },
+                "expected_duration_s": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 604800,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Expected Duration S"
+                },
                 "force_rewrite": {
                   "default": false,
                   "title": "Force Rewrite",
@@ -30286,6 +34070,168 @@
           "work_queue": "q.storage.storage.req"
         },
         "state": {
+          "$defs": {
+            "DiskSpace": {
+              "description": "Free space on the disk new recordings are written to.\n\nMeasured every storage.tiering.check_every_s (60 s), not per heartbeat, and\nrounded -- bytes to the GB, the fraction to 0.1 % -- so the state changes a few\ntimes an hour while recording instead of every heartbeat (see StorageReadout).",
+              "properties": {
+                "folder": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Folder"
+                },
+                "free_bytes": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Free Bytes"
+                },
+                "free_fraction": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Free Fraction"
+                },
+                "level": {
+                  "default": "unknown",
+                  "enum": [
+                    "ok",
+                    "low",
+                    "critical",
+                    "frames_off",
+                    "unknown"
+                  ],
+                  "title": "Level",
+                  "type": "string"
+                },
+                "total_bytes": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Total Bytes"
+                }
+              },
+              "title": "DiskSpace",
+              "type": "object"
+            },
+            "TieringStatus": {
+              "description": "The node's mover: recordings going from the hot folder to the archive.",
+              "properties": {
+                "enabled": {
+                  "default": false,
+                  "title": "Enabled",
+                  "type": "boolean"
+                },
+                "last_error": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Last Error"
+                },
+                "last_move": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Last Move"
+                },
+                "last_move_time": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Last Move Time"
+                },
+                "last_routine": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Last Routine"
+                },
+                "moving": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Moving"
+                },
+                "pass_kind": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Pass Kind"
+                },
+                "state": {
+                  "default": "idle",
+                  "enum": [
+                    "idle",
+                    "moving"
+                  ],
+                  "title": "State",
+                  "type": "string"
+                }
+              },
+              "title": "TieringStatus",
+              "type": "object"
+            }
+          },
           "properties": {
             "deps_available": {
               "additionalProperties": {
@@ -30294,6 +34240,21 @@
               "default": {},
               "title": "Deps Available",
               "type": "object"
+            },
+            "disk": {
+              "$ref": "#/$defs/DiskSpace",
+              "default": {
+                "folder": null,
+                "free_bytes": null,
+                "free_fraction": null,
+                "level": "unknown",
+                "total_bytes": null
+              }
+            },
+            "disk_full": {
+              "default": false,
+              "title": "Disk Full",
+              "type": "boolean"
             },
             "error": {
               "anyOf": [
@@ -30312,6 +34273,11 @@
               "default": 2,
               "title": "Format Version",
               "type": "integer"
+            },
+            "frames_paused": {
+              "default": false,
+              "title": "Frames Paused",
+              "type": "boolean"
             },
             "is_running": {
               "default": false,
@@ -30351,6 +34317,19 @@
               ],
               "default": null,
               "title": "Project Name"
+            },
+            "tiering": {
+              "$ref": "#/$defs/TieringStatus",
+              "default": {
+                "enabled": false,
+                "last_error": null,
+                "last_move": null,
+                "last_move_time": null,
+                "last_routine": null,
+                "moving": null,
+                "pass_kind": null,
+                "state": "idle"
+              }
             }
           },
           "title": "StorageState",
@@ -30449,6 +34428,18 @@
                       "default": null,
                       "title": "Error"
                     },
+                    "folder": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Folder"
+                    },
                     "format_version": {
                       "anyOf": [
                         {
@@ -30460,6 +34451,18 @@
                       ],
                       "default": null,
                       "title": "Format Version"
+                    },
+                    "location": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Location"
                     },
                     "modified": {
                       "title": "Modified",
@@ -30850,6 +34853,18 @@
                   "default": null,
                   "title": "Error"
                 },
+                "folder": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Folder"
+                },
                 "format_version": {
                   "anyOf": [
                     {
@@ -30896,6 +34911,18 @@
                   },
                   "title": "Frame Times",
                   "type": "array"
+                },
+                "location": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Location"
                 },
                 "log_columns": {
                   "default": [],
@@ -32085,6 +36112,14 @@
               "default": null,
               "description": "Last error, if the capability is degraded",
               "title": "Error"
+            },
+            "folders": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Folders",
+              "type": "array"
             },
             "is_running": {
               "default": false,

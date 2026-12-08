@@ -602,6 +602,65 @@ ctrl_key = "storage_ctrl"
 state_key = "storage_state"
 name = "Storage"
 
+# Recording storage tiering and the disk-space guard (lumi.storage.tiering). New
+# recordings are written to a fast "hot" folder (database_path above); old ones go to a
+# big "cold" archive folder: copied, checked by sha256, then deleted from the hot one.
+# Recordings are found by name in either (hot first), so nothing that stored a name
+# (growth.db) changes when a file moves, and a file moved by hand into a configured
+# folder is found too. `lumi-archive-move` moves by hand with the same code (--dry-run
+# to see what it would do).
+#
+# Every key below has this default in the code, so a settings.toml without this
+# section behaves as before: nothing moves, only database_path is searched.
+[storage.tiering]
+# The node moves recordings on its own: a routine pass once a day (older than
+# age_days, whatever the free space; waits while a recording runs) and a low-space
+# pass (hot disk under low_free: oldest first, never a file modified today, until
+# low_free + margin; runs during a recording too). Off, the pairs and archive_roots
+# are still searched and are what lumi-archive-move uses.
+enabled = false
+# hot -> cold folder pairs. Only *.hdf5 files directly in a hot folder are ever moved
+# (never a subfolder, so a snapshots/ folder beside the recordings stays put), each
+# with its <name>.hdf5.sha256. The cold folder is created on first use. The lab PC:
+#   pairs = [
+#     { hot = "/mnt/FastTerp/Data/UMD/Lumi-RHEED", cold = "/mnt/terp/DataArchive/Lumi-RHEED" },
+#     { hot = "/mnt/FastTerp/Data/UMD/RHEEDRecords", cold = "/mnt/terp/DataArchive/RHEEDRecords" },
+#   ]
+pairs = []
+# More folders searched for recordings, read-only (never written or moved from).
+archive_roots = []
+# Routine pass: recordings last modified more than this many days ago.
+age_days = 90
+# Local hour from which the day's routine pass runs (3 = 03:00).
+routine_hour = 3
+# Fractions of the hot disk free. Under low_free: the low-space pass (and a warning
+# in the log and the recording); it stops at low_free + margin.
+low_free = 0.10
+margin = 0.02
+# Under start_floor ("critical"): a recording whose estimated size would leave less
+# than this free is refused before its file is created.
+start_floor = 0.05
+# Under frames_off a recording stops keeping camera frames (events, chamber log,
+# integration traces and detections go on); over frames_on they are kept again.
+frames_off = 0.02
+frames_on = 0.03
+# How often the node measures free space, s (every 10 s while the disk is low).
+check_every_s = 60
+# The deposition protections above (refusal, frames off, warnings), independent of
+# `enabled`. They only act near a full disk.
+guard = true
+# The size estimate at start, for a request without expected_duration_s, s. The
+# estimate is frame rows x cols x 2 bytes x the rate frames are kept (the camera's
+# fps, at most 5/s) x frame_bytes_ratio, the detection patterns likewise, plus
+# other_bytes_per_hour for the rest. frame_bytes_ratio 1.0 = as if uncompressed, an
+# upper bound (zstd roughly halves a RHEED frame).
+default_expected_duration_s = 7200
+frame_bytes_ratio = 1.0
+other_bytes_per_hour = 200e6
+# A file modified this recently is never moved, s: the guard for writers that do not
+# take the recording lock (the v1 recorder, a copy in progress).
+min_age_s = 600
+
 [simulation]
 exchange = "SIMULATION"
 exchange_type = "topic"

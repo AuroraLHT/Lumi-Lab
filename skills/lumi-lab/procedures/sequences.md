@@ -67,9 +67,10 @@ Wedge pattern: `mask` with `wait: false` and a speed, then a waited `fire_laser`
      Fires one after another on the same material are one layer (a wedge is one; an
      ABAB superlattice stays ABAB). A fire with the shutter in front, or at Clear, is no
      layer (a pre-ablation).
-   - **Growth records**: one per layer, with the temperature and pressure read at its
-     first pulse, the energy at the meter, and the sequence's name, version, hash and
-     run id. Do not call `finish_experiment_record` for a run.
+   - **Growth record**: the run is one growth (`state.sequence.growth_id`,
+     `get_growth`): its layers, and a train per fire with the conditions read as it
+     started and ended. Each layer also gets an experiment row with the sequence's name,
+     version, hash and run id. Do not call `finish_experiment_record` for a run.
    - **Journal**: `sequence_step` per operation, `sequence_layer` per layer,
      `sequence_event` for pause, resume and moves during a pause.
 6. After: `get_sample` should show the layers; report them and what the journal shows.

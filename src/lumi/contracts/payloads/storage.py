@@ -8,6 +8,8 @@ server destructured -- which had to defensively backfill missing keys. One model
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from .chamber import LogSeries
@@ -32,6 +34,11 @@ class StorageRequest(BaseModel):
     #: Free text kept with the recording ("second try, new target"), and who ran it.
     note: str | None = Field(default=None, max_length=4000)
     operator: str | None = Field(default=None, max_length=200)
+    #: How long the caller expects to record, s. Only sizes the free-space check at
+    #: start (a recording is refused if it would leave the disk under
+    #: storage.tiering.start_floor); nothing stops at this time. None = the configured
+    #: default (storage.tiering.default_expected_duration_s, 2 h).
+    expected_duration_s: float | None = Field(default=None, gt=0, le=7 * 86400)
     #: What the caller knows that storage cannot ask anyone for: the experiment
     #: driver puts the project, substrate, sample, pixel and task here. Stored as JSON
     #: in /meta/experiment.
@@ -56,6 +63,43 @@ class StorageStatus(BaseModel):
     path: str | None = None
 
 
+class DiskSpace(BaseModel):
+    """Free space on the disk new recordings are written to.
+
+    Measured every storage.tiering.check_every_s (60 s), not per heartbeat, and
+    rounded -- bytes to the GB, the fraction to 0.1 % -- so the state changes a few
+    times an hour while recording instead of every heartbeat (see StorageReadout).
+    """
+
+    folder: str | None = None
+    free_bytes: int | None = None
+    total_bytes: int | None = None
+    free_fraction: float | None = None
+    #: ok; low = under storage.tiering.low_free (10 %): old recordings are moved off
+    #: if tiering is enabled; critical = under start_floor (5 %): no new recording
+    #: starts; frames_off = under frames_off (2 %): a recording keeps everything but
+    #: its camera frames. unknown = not measured yet.
+    level: Literal["ok", "low", "critical", "frames_off", "unknown"] = "unknown"
+
+
+class TieringStatus(BaseModel):
+    """The node's mover: recordings going from the hot folder to the archive."""
+
+    #: storage.tiering.enabled: the node moves recordings on its own.
+    enabled: bool = False
+    state: Literal["idle", "moving"] = "idle"
+    #: routine (older than age_days, once a day) or low_space, while moving.
+    pass_kind: str | None = None
+    #: The file being copied now.
+    moving: str | None = None
+    #: "<name>: moved <from> -> <to> (<GB>, <s>)", and when.
+    last_move: str | None = None
+    last_move_time: float | None = None
+    last_error: str | None = None
+    #: The local date of the last completed routine pass, ISO.
+    last_routine: str | None = None
+
+
 class StorageReadout(BaseModel):
     is_storing: bool = False
     #: The format new recordings are written in (lumi.storage.v2).
@@ -65,6 +109,14 @@ class StorageReadout(BaseModel):
     # Storage is a consumer of the other nodes, so it can be up but unable to
     # record because a source is down. Surface that rather than failing opaquely.
     deps_available: dict[str, bool] = {}
+    disk: DiskSpace = DiskSpace()
+    tiering: TieringStatus = TieringStatus()
+    #: The recording in progress is not keeping camera frames: the disk is under
+    #: storage.tiering.frames_off (or filled up). Back on above frames_on.
+    frames_paused: bool = False
+    #: A write in the recording in progress failed for lack of space; that data is
+    #: lost, the recording goes on.
+    disk_full: bool = False
     # There is deliberately no frame counter here. `n_frames` used to be declared and
     # never assigned, so every heartbeat advertised a number that was always null and
     # every client had to write code for a value that never arrived.
@@ -130,6 +182,10 @@ class RecordingSummary(BaseModel):
     complete: bool | None = None
     note: str | None = None
     operator: str | None = None
+    #: Where the file is: "hot" (the folder recordings are written to) or "archive" (a
+    #: folder old ones were moved to), and that folder.
+    location: str | None = None
+    folder: str | None = None
 
 
 class RecordingList(BaseModel):
@@ -350,7 +406,10 @@ class RecordingDetection(BaseModel):
 
 
 class ArchiveReadout(BaseModel):
+    #: Where new recordings are written, searched first.
     root_folder: str | None = None
+    #: Every folder searched, root_folder first, then the archive folders.
+    folders: list[str] = []
     n_recordings: int | None = None
 
 
