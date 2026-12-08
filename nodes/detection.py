@@ -58,6 +58,9 @@ def build_detector():
 
 
 async def main(args: argparse.Namespace) -> None:
+    from lumi.detection.model import check_torch_numpy
+
+    check_torch_numpy()  # refuse to start rather than fail on every frame
     detector = build_detector()
     handler = DetectionHandler(detector)
 

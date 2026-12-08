@@ -321,6 +321,7 @@ class DetectorServer(threading.Thread):
         # the top of the queue would always be the latest frame
 
         tmp_counter = 0
+        errors = ErrorThrottle()
         logging.debug("Detection Loop start")
         while self.is_continue():
             if self.input_queue.empty():
@@ -340,8 +341,12 @@ class DetectorServer(threading.Thread):
                 tmp_counter += 1
                 if tmp_counter % 1000 == 0: self.reset_tracker()
             except Exception as e:
-                logging.error(f"Detection Error: {e}", exc_info=True)
+                # Once per distinct error with its traceback, then a count a minute:
+                # an error on every frame (5/s) filled 6 GB of log (2026-09..12).
+                errors.report(e)
                 self.reset_tracker()
+            else:
+                errors.recovered()
 
         self.on_stop()
 
@@ -370,3 +375,53 @@ class DetectorServer(threading.Thread):
     @property
     def detector_classes(self):
         return self.detector.detector_classes
+
+
+def check_torch_numpy() -> None:
+    """Raise if torch cannot hand arrays to numpy and back. torch 2.1 is built for
+    numpy 1.x: under numpy 2 every frame fails with "Numpy is not available"."""
+    try:
+        if float(torch.from_numpy(np.zeros(2)).sum()) != 0.0 or torch.zeros(2).numpy().shape != (2,):
+            raise RuntimeError("torch <-> numpy round trip gave a wrong result")
+    except Exception as exc:
+        raise RuntimeError(
+            f"torch {torch.__version__} cannot use numpy {np.__version__} ({exc}): run the "
+            "detection node from .venv-detection (scripts/install_detection_deps.sh)") from exc
+
+
+class ErrorThrottle:
+    """Log a repeating error once with its traceback, then at most one summary line
+    every `every_s` while it keeps happening, and a line when frames succeed again."""
+
+    def __init__(self, every_s: float = 60.0, clock=time.monotonic) -> None:
+        self.every_s, self.clock = every_s, clock
+        self.key: str | None = None
+        self.count = 0  # since the last line
+        self.total = 0
+        self.last_line = -float("inf")
+
+    def report(self, exc: BaseException) -> None:
+        key = f"{type(exc).__name__}: {exc}"
+        now = self.clock()
+        if key != self.key:
+            self._summary()
+            self.key, self.count, self.total, self.last_line = key, 0, 1, now
+            logging.error("Detection Error: %s", key, exc_info=exc)
+            return
+        self.count += 1
+        self.total += 1
+        if now - self.last_line >= self.every_s:
+            self._summary()
+            self.last_line = now
+
+    def recovered(self) -> None:
+        if self.key is not None:
+            self._summary()
+            logging.info("Detection recovered after %d failed frame(s) (%s)", self.total, self.key)
+            self.key, self.count, self.total = None, 0, 0
+
+    def _summary(self) -> None:
+        if self.key is not None and self.count:
+            logging.error("Detection Error repeated %d more time(s) (%d in all): %s",
+                          self.count, self.total, self.key)
+            self.count = 0

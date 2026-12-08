@@ -10,11 +10,15 @@
 # Usage:
 #   scripts/install_detection_deps.sh [--cuda-index cu121] [--torch-version 2.1.0]
 #                                      [--torchvision-version 0.16.0]
-#                                      [--rhana-ref main] [--force]
+#                                      [--rhana-ref main] [--venv DIR] [--force]
 #
-# Requires an existing venv (run 'uv sync --extra detection' first) on Python <=3.11
-# -- see below. Safe to re-run: torch and the mim packages are skipped if already
-# importable, unless --force.
+# Installs into its own venv, .venv-detection (--venv DIR), created on Python 3.11 if
+# missing, with Lumi itself installed editable into it. The launcher
+# (start_server_host.sh) runs the detection node from it; every other node stays on
+# .venv. The two cannot share a venv: this stack needs numpy<2, the rest numpy>=2
+# (2026-12-08: a shared .venv went back to numpy 2 and detection failed on every
+# frame for three months). Safe to re-run: torch and the mim packages are skipped if
+# already importable, unless --force.
 #
 # torch defaults to 2.1.0, not latest, and this only works on Python <=3.11:
 # mmdet hard-asserts mmcv<2.2.0 at import time (mmdet/__init__.py), but OpenMMLab's
@@ -33,8 +37,8 @@
 # NumPy 2.0 (June 2024) and crash on it ("Numpy is not available"), but the project's
 # core dependencies declare numpy>=2.0. This script deliberately does NOT lower that
 # floor in pyproject.toml -- only this venv gets the numpy<2 override, and running
-# `uv sync` again afterward will silently bump numpy back to >=2.0 and re-break torch.
-# Re-run this script (or `uv pip install "numpy<2"`) after any `uv sync`. This whole
+# `uv sync` into this venv would bump numpy back to >=2.0 and re-break torch: this
+# script never runs uv sync, and nothing else should target this venv. This whole
 # stack is a stopgap until mmdet is replaced -- see the pyproject.toml detection
 # extra's comment.
 
@@ -48,6 +52,7 @@ TORCH_VERSION="2.1.0"
 TORCHVISION_VERSION="0.16.0"
 RHANA_REF=""
 FORCE=0
+VENV="$PROJECT_ROOT/.venv-detection"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -55,18 +60,24 @@ while [[ $# -gt 0 ]]; do
         --torch-version) TORCH_VERSION="$2"; shift 2 ;;
         --torchvision-version) TORCHVISION_VERSION="$2"; shift 2 ;;
         --rhana-ref) RHANA_REF="$2"; shift 2 ;;
+        --venv) VENV="$2"; shift 2 ;;
         --force) FORCE=1; shift ;;
         -h|--help) sed -n '3,38p' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 1 ;;
     esac
 done
 
-PYTHON="$PROJECT_ROOT/.venv/bin/python"
-MIM="$PROJECT_ROOT/.venv/bin/mim"
-if [[ ! -x "$PYTHON" ]]; then
-    echo "no virtualenv at .venv -- run 'uv sync --extra detection' first" >&2
+if [[ "$(cd "$(dirname "$VENV")" 2>/dev/null && pwd)/$(basename "$VENV")" == "$PROJECT_ROOT/.venv" ]]; then
+    echo "error: not into .venv -- the other nodes need its numpy>=2; use .venv-detection" >&2
     exit 1
 fi
+if [[ ! -x "$VENV/bin/python" ]]; then
+    echo "==> creating $VENV (Python 3.11)"
+    uv venv --python 3.11 "$VENV"
+fi
+PYTHON="$VENV/bin/python"
+MIM="$VENV/bin/mim"
+export VIRTUAL_ENV="$VENV"  # every `uv pip` below goes into this venv
 
 PY_VERSION="$("$PYTHON" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
 PY_MAJOR="${PY_VERSION%.*}"
@@ -76,8 +87,8 @@ if [[ "$PY_MAJOR" -eq 3 && "$PY_MINOR" -ge 12 ]]; then
     echo "  no prebuilt mmcv<2.2.0 wheel for Python 3.12+ (only cp38-cp311 exist)." >&2
     echo "  This install cannot succeed without compiling mmcv from source against a" >&2
     echo "  system CUDA toolkit matching torch's CUDA major version exactly -- not" >&2
-    echo "  something this script does. Recreate .venv on Python 3.11 or earlier:" >&2
-    echo "    rm -rf .venv && uv venv --python 3.11 .venv && uv sync --all-extras" >&2
+    echo "  something this script does. Recreate the venv on Python 3.11:" >&2
+    echo "    rm -rf $VENV && $0" >&2
     exit 1
 fi
 
@@ -94,15 +105,10 @@ pin_setuptools() {
     uv pip install "setuptools>=70,<81"
 }
 
-# --all-extras, not --extra detection: `uv sync` reconciles the venv to exactly
-# what's declared, so scoping this to a single extra would uninstall any other
-# extra (camera, pascal, storage, api) already present in a normal dev venv. It
-# also means every run of this script wipes the unmanaged torch/mmcv/mmdet/rhana/
-# numpy<2 stack below (uv doesn't know about them -- they're not in pyproject.toml),
-# so this script always reinstalls them regardless of the "already installed"
-# checks; that's a few seconds from uv's cache, not a real cost.
-echo "==> uv sync --all-extras"
-uv sync --all-extras
+# Lumi itself, editable, with the detection extra (never `uv sync`: it would make
+# this venv match uv.lock, numpy>=2 included, and remove the stack below).
+echo "==> installing Lumi (editable, detection extra) into $VENV"
+uv pip install -e "$PROJECT_ROOT[detection]"
 pin_setuptools
 
 if [[ $FORCE -eq 0 ]] && "$PYTHON" -c "import torch, torchvision" >/dev/null 2>&1; then
@@ -166,5 +172,6 @@ print(f'  mmdet       {mmdet.__version__}')
 print(f'  rhana       {getattr(rhana, \"__version__\", \"unknown\")}')
 "
 echo
-echo "note: re-run this script after any 'uv sync' -- it re-resolves numpy>=2.0 per"
-echo "  pyproject.toml's core deps and will silently break torch/mmdet again."
+"$PYTHON" -c "import sys; sys.path.insert(0, '$PROJECT_ROOT/src'); from lumi.detection.model import check_torch_numpy; check_torch_numpy(); print('  torch <-> numpy ok')"
+echo
+echo "the launcher runs the detection node from $PYTHON"

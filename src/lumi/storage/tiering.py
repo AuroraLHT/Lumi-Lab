@@ -115,8 +115,13 @@ class TieringConfig:
     #: More folders searched for recordings, read-only: never written or moved from.
     archive_roots: tuple[Path, ...] = ()
     age_days: float = 90.0
-    #: Local hour from which the day's routine pass may run.
+    #: Local hour from which the day's routine pass may run...
     routine_hour: int = 3
+    #: ...and for how many hours after it: a node started (or restarted) outside the
+    #: window waits for the next one, rather than moving in the working day
+    #: (2026-12-08: a 15:16 start began a 340 GB pass at once). A pass a recording
+    #: stopped picks up again within the window; a missed day, the next night.
+    routine_window_h: float = 4.0
     low_free: float = 0.10
     margin: float = 0.02
     #: A recording is refused if its estimated size would leave less than this free.
@@ -158,7 +163,7 @@ class TieringConfig:
             pairs=tuple(pairs),
             archive_roots=tuple(Path(r).expanduser() for r in (get("archive_roots", []) or [])),
             **{k: type(getattr(d, k))(get(k, getattr(d, k)))
-               for k in ("age_days", "routine_hour", "low_free", "margin", "start_floor",
+               for k in ("age_days", "routine_hour", "routine_window_h", "low_free", "margin", "start_floor",
                          "frames_off", "frames_on", "check_every_s", "guard",
                          "default_expected_duration_s", "frame_bytes_ratio",
                          "other_bytes_per_hour", "min_age_s")},
@@ -806,7 +811,7 @@ class Tiering:
             self._start("low_space", plan, target, lambda: None)
             return "low_space"
         local = _dt.datetime.fromtimestamp(now)
-        if (not recording and local.hour >= self.cfg.routine_hour
+        if (not recording and self.in_routine_window(local)
                 and self.last_routine != local.date()):
             found = candidates(self.cfg.pairs, live_names=self._live(),
                                min_age_s=self.cfg.min_age_s,
@@ -820,6 +825,11 @@ class Tiering:
                         lambda: "a recording started" if self.live_name() else None, day)
             return "routine"
         return None
+
+    def in_routine_window(self, local: _dt.datetime) -> bool:
+        """Whether `local` is within routine_window_h hours from routine_hour."""
+        since = (local.hour + local.minute / 60.0 - self.cfg.routine_hour) % 24.0
+        return since < self.cfg.routine_window_h
 
     def _start(self, kind: str, plan, target, should_stop, day=None) -> None:
         if self._executor is None:

@@ -613,7 +613,7 @@ name = "Storage"
 # Every key below has this default in the code, so a settings.toml without this
 # section behaves as before: nothing moves, only database_path is searched.
 [storage.tiering]
-# The node moves recordings on its own: a routine pass once a day (older than
+# The node moves recordings on its own: a routine pass once a night, 03:00-07:00 (older than
 # age_days, whatever the free space; waits while a recording runs) and a low-space
 # pass (hot disk under low_free: oldest first, never a file modified today, until
 # low_free + margin; runs during a recording too). Off, the pairs and archive_roots
@@ -631,8 +631,10 @@ pairs = []
 archive_roots = []
 # Routine pass: recordings last modified more than this many days ago.
 age_days = 90
-# Local hour from which the day's routine pass runs (3 = 03:00).
+# Local hour from which the day's routine pass runs (3 = 03:00), and for how many
+# hours after: a node started outside the window waits for the next one.
 routine_hour = 3
+routine_window_h = 4
 # Fractions of the hot disk free. Under low_free: the low-space pass (and a warning
 # in the log and the recording); it stops at low_free + margin.
 low_free = 0.10
