@@ -373,7 +373,9 @@ class PldBypass(BaseModel):
         False, description="2.14-ca (the close-alarm variant): the close switch was pressed during a move (the "
                            "move goes on); latched until the next MO or MK. On 2.14-ca travel and close_pos are "
                            "the close end set by hand (MK), MC is a plain move there and soft_close is 0. False "
-                           "on other firmware")
+                           "on other firmware. A warning only (user, 2026-12-08): the lab's close end "
+                           "(-18209) sits at the switch's edge, so a close-band turn often latches it, and "
+                           "it can fire as MO leaves the close end. Never stop on it or wait for it to clear")
 
 
 class PldSequenceStatus(BaseModel):
