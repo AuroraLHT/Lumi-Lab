@@ -16,7 +16,7 @@
 # Usage:
 #   scripts/start_server_host.sh [--host HOST] [--user U] [--password P]
 #                                [--root DIR] [--workers N]
-#                                [--no-detection] [--no-monitor]
+#                                [--no-detection] [--detection-python PY] [--no-monitor]
 #                                [--with-experiment|--no-experiment] [--use-legacy-mi-mode]
 #                                [--with-rheed-sim|--no-rheed-sim]
 #                                [--allow-insecure-auth] [--allow-plain-http] [--check]
@@ -26,6 +26,10 @@
 #                 over loopback, which is exactly the case this script defaults to)
 #   --root        HDF5 output directory (default storage.hdf5_recorder.database_path)
 #   --workers     uvicorn workers for the api node (default: api.workers in settings)
+#   --detection-python
+#                 the interpreter for the detection node (default .venv-detection/bin/python
+#                 if it exists, else .venv's). torch 2.1 needs numpy<2 and the other nodes
+#                 numpy>=2, so detection has its own venv: scripts/install_detection_deps.sh
 #   --with-experiment / --no-experiment
 #                 start (default) or skip the experiment node -- the PLD growth
 #                 driver the notebooks and the MCP server talk to
@@ -68,6 +72,7 @@ BROKER_PASS="guest"
 STORAGE_ROOT=""
 API_WORKERS=""
 WITH_DETECTION=1
+DETECTION_PYTHON=""
 WITH_MONITOR=1
 WITH_EXPERIMENT=1
 WITH_RHEED_SIM=1
@@ -84,6 +89,7 @@ while [[ $# -gt 0 ]]; do
         --root) STORAGE_ROOT="$2"; shift 2 ;;
         --workers) API_WORKERS="$2"; shift 2 ;;
         --no-detection) WITH_DETECTION=0; shift ;;
+        --detection-python) DETECTION_PYTHON="$2"; shift 2 ;;
         --no-monitor) WITH_MONITOR=0; shift ;;
         --with-experiment) WITH_EXPERIMENT=1; shift ;;
         --no-experiment) WITH_EXPERIMENT=0; shift ;;
@@ -93,7 +99,7 @@ while [[ $# -gt 0 ]]; do
         --allow-insecure-auth) ALLOW_INSECURE_AUTH=1; shift ;;
         --allow-plain-http) ALLOW_PLAIN_HTTP=1; shift ;;
         --check) CHECK_ONLY=1; shift ;;
-        -h|--help) sed -n '3,48p' "${BASH_SOURCE[0]}"; exit 0 ;;
+        -h|--help) sed -n '3,52p' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 1 ;;
     esac
 done
@@ -114,7 +120,8 @@ echo "preflight (server host):"
 # ---- interpreter and packages ----------------------------------------------
 if [[ ! -x "$PYTHON" ]]; then
     echo "  FAIL  no virtualenv at .venv" >&2
-    echo "        uv sync --extra api --extra storage --extra detection" >&2
+    echo "        uv sync --inexact --extra api --extra storage --extra rheedsim --extra experiment --extra mcp" >&2
+    echo "        (never a plain 'uv sync' on a host with hand-installed packages: it removes them)" >&2
     exit 1
 fi
 ok "venv at .venv ($("$PYTHON" -V 2>&1))"
@@ -313,18 +320,34 @@ fi
 
 # ---- detection ---------------------------------------------------------------
 if [[ $WITH_DETECTION -eq 1 ]]; then
+    if [[ -z "$DETECTION_PYTHON" ]]; then
+        if [[ -x "$PROJECT_ROOT/.venv-detection/bin/python" ]]; then
+            DETECTION_PYTHON="$PROJECT_ROOT/.venv-detection/bin/python"
+        else
+            DETECTION_PYTHON="$PYTHON"
+        fi
+    fi
     DETECTION_OK=1
-    for module in torch mmdet rhana; do
-        if ! "$PYTHON" -c "import $module" 2>/dev/null; then
-            fail "detection: '$module' is not importable -- scripts/install_detection_deps.sh"
+    for module in torch mmdet rhana lumi; do
+        if ! "$DETECTION_PYTHON" -c "import $module" 2>/dev/null; then
+            fail "detection: '$module' is not importable by $DETECTION_PYTHON -- scripts/install_detection_deps.sh"
             DETECTION_OK=0
             break
         fi
     done
+    # Importable is not enough: torch 2.1 under numpy 2 imports, then fails every frame.
+    if [[ $DETECTION_OK -eq 1 ]]; then
+        if WHY="$("$DETECTION_PYTHON" -c "from lumi.detection.model import check_torch_numpy; check_torch_numpy()" 2>&1)"; then
+            ok "detection interpreter $DETECTION_PYTHON (torch and numpy work together)"
+        else
+            fail "detection: $(echo "$WHY" | tail -1)"
+            DETECTION_OK=0
+        fi
+    fi
     if [[ $DETECTION_OK -eq 1 ]]; then
         # The model weights are absolute paths in settings.toml and belong to whoever
         # trained them; they are routinely absent on a fresh host.
-        MISSING_MODELS="$("$PYTHON" - <<'PY' 2>/dev/null || echo "error"
+        MISSING_MODELS="$("$DETECTION_PYTHON" - <<'PY' 2>/dev/null || echo "error"
 from pathlib import Path
 from lumi.config import settings
 d = settings.detection.detector
@@ -416,8 +439,10 @@ trap shutdown EXIT
 
 start_node() {
     local name="$1"; shift
+    local python="$PYTHON"
+    [[ "$name" == detection ]] && python="$DETECTION_PYTHON"
     echo "starting $name -> $LOG_DIR/$name.log"
-    "$PYTHON" "nodes/$name.py" "$@" >> "$LOG_DIR/$name.log" 2>&1 &
+    "$python" "nodes/$name.py" "$@" >> "$LOG_DIR/$name.log" 2>&1 &
     PIDS+=($!)
     NAMES+=("$name")
 }

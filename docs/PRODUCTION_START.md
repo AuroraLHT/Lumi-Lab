@@ -75,6 +75,9 @@ publishes into.
 
 ```bash
 cd ~/codebase/Lumi-Lab
+git pull                           # main
+uv pip install --python .venv/bin/python --no-deps -e .   # only if pyproject.toml changed
+scripts/install_detection_deps.sh  # only the first time, or if the detection stack changed
 scripts/stop_nodes.sh              # the dev/twin stack shares this broker and port 8100
 scripts/start_server_host.sh --check
 scripts/start_server_host.sh       # terminal 1; Ctrl-C stops every node
@@ -85,11 +88,41 @@ scripts/start_mcp_server.sh        # terminal 2; https://msewkkeb1232c.tail2c7a5
   competing consumers: two experiment or pascal nodes take turns answering RPCs.
   The dev twin (rea-twin and the twin pld-service) can stay up; nothing in
   production talks to it.
-- **What `--check` covers (it passed on 2026-11-23):** the venv extras, the
-  broker, auth (a real key and 2 accounts), TLS (the Tailscale certificate is
-  valid until 2026-12-31 and renewed daily by cron), the HDF5 root (`database` →
-  `/mnt/FastTerp/Data/UMD/Lumi-RHEED`, writable), the detection models, the
-  experiment config and gemmi.
+- **Two venvs.** `.venv` runs every node but detection (numpy 2). `.venv-detection`
+  runs the detection node (torch 2.1 + CUDA 12.1, mmcv 2.1, mmdet 3.3, numpy 1.26):
+  torch 2.1 fails on every frame under numpy 2 ("Numpy is not available"), which
+  went unnoticed from 2026-09 to 2026-12 and filled 6 GB of log.
+  `scripts/install_detection_deps.sh` builds it; the launcher picks it up
+  (`--detection-python` to override), and the node refuses to start if torch and
+  numpy cannot work together.
+- **Never a plain `uv sync` on this machine.** It makes `.venv` match `uv.lock`
+  exactly and so removes every package installed by hand (96 of them with the
+  server extras, on 2026-12-08). After a pull:
+  - code only: nothing to do (Lumi is installed editable);
+  - `pyproject.toml` changed (a new command): `uv pip install --python
+    .venv/bin/python --no-deps -e .`;
+  - `uv.lock` changed: `uv sync --inexact --extra api --extra storage --extra
+    rheedsim --extra experiment --extra mcp`, with `--dry-run` first: it must not
+    remove or change anything you did not expect.
+- **What `--check` covers (it passed on 2026-12-08):** the venv extras, the
+  broker, auth (a real key and 2 accounts), TLS (the Tailscale certificate, valid
+  until 2027-03-02 and renewed daily by cron), the HDF5 root (`database` →
+  `/mnt/FastTerp/Data/UMD/Lumi-RHEED`, writable), the detection interpreter (torch
+  and numpy together) and models, the experiment config and gemmi.
+- **Recording tiering** (`[storage.tiering]` in `cfg/settings.toml`, on since
+  2026-12-08): the storage node moves recordings from the SSD
+  (`/mnt/FastTerp/Data/UMD/{Lumi-RHEED,RHEEDRecords}`) to the archive
+  (`/mnt/terp/DataArchive/...`): copied, sha256-checked, then deleted from the SSD.
+  - Daily, between 03:00 and 07:00 (`routine_hour`, `routine_window_h`): recordings
+    older than 90 days, never during a recording. A node started outside that window
+    waits for the next one.
+  - Any time the SSD is under 10% free: oldest first until 12%, never a file
+    modified today.
+  - See what would move: `.venv/bin/lumi-archive-move --dry-run`. Its status is in
+    the storage readout (the Deck's recording panel) and `storage.log`.
+- **The growth database** (`cfg/growth.db`): the experiment node migrates it on
+  start when the code adds tables or columns, after copying it to
+  `cfg/growth.before-<what>-<time>.db`.
 - **Logs:** `run/production/logs/`.
 
 ## Keck lab PLD PC (instrument host)

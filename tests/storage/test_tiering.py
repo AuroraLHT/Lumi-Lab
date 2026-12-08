@@ -236,6 +236,32 @@ def test_the_routine_pass_waits_for_its_hour(hot, cold):
     t.close()
 
 
+@pytest.mark.parametrize("hour, due", [(3, True), (6, True), (7, False), (15, False), (23, False)])
+def test_the_routine_pass_runs_only_in_its_window(hot, cold, hour, due):
+    # 2026-12-08: a node started at 15:16 began the whole pass at once. Started (or
+    # restarted) outside routine_hour .. routine_hour + routine_window_h, it waits.
+    now = at(hour)
+    blob(hot, "old", age_s=100 * DAY, now=now)
+    cfg = TieringConfig(enabled=True, pairs=(Pair(hot, cold),), routine_hour=3, routine_window_h=4)
+    t = Tiering(cfg, usage=lambda p: (900, 1000), clock=lambda: now)
+    try:
+        assert (t.tick(recording=False) == "routine") is due
+        if due:
+            t.wait(10)
+    finally:
+        t.close()
+
+
+def test_the_routine_window_may_run_past_midnight(hot, cold):
+    cfg = TieringConfig(enabled=True, pairs=(Pair(hot, cold),), routine_hour=22, routine_window_h=4)
+    t = Tiering(cfg, usage=lambda p: (900, 1000))
+    try:
+        on = lambda h: t.in_routine_window(dt.datetime.combine(dt.date.today(), dt.time(h)))  # noqa: E731
+        assert [h for h in range(24) if on(h)] == [0, 1, 22, 23]
+    finally:
+        t.close()
+
+
 def fake_disk(hot: Path, *, total: int, base: int):
     """The hot disk: `base` bytes of other things plus whatever is in `hot`. Anything
     else (the cold folder) has room to spare."""
