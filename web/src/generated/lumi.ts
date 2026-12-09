@@ -3731,22 +3731,22 @@ export class ChamberPldClient {
 
   /** Heater LD key (MI: Heating Laser Lock ACTIVE/LOCKED). */
   async set_heater_key(req: PldSwitchRequest, opts?: CallOptions): Promise<PldReply> {
-    return this.t.call<PldReply>(ChamberPldClient.target, "set_heater_key", req, opts);
+    return this.t.call<PldReply>(ChamberPldClient.target, "set_heater_key", req, { timeoutMs: opts?.timeoutMs ?? 65000 });
   }
 
   /** Heater LD start (MI: Heating Laser ON/OFF). */
   async set_heater_start(req: PldSwitchRequest, opts?: CallOptions): Promise<PldReply> {
-    return this.t.call<PldReply>(ChamberPldClient.target, "set_heater_start", req, opts);
+    return this.t.call<PldReply>(ChamberPldClient.target, "set_heater_start", req, { timeoutMs: opts?.timeoutMs ?? 65000 });
   }
 
   /** Heater LD idle threshold current (MI: Heating Laser Threshold). */
   async set_heater_threshold(req: PldSwitchRequest, opts?: CallOptions): Promise<PldReply> {
-    return this.t.call<PldReply>(ChamberPldClient.target, "set_heater_threshold", req, opts);
+    return this.t.call<PldReply>(ChamberPldClient.target, "set_heater_threshold", req, { timeoutMs: opts?.timeoutMs ?? 65000 });
   }
 
   /** Manual LD current, A. Switches the temperature PID off. */
   async set_heating_current(req: PldCurrentRequest, opts?: CallOptions): Promise<PldReply> {
-    return this.t.call<PldReply>(ChamberPldClient.target, "set_heating_current", req, opts);
+    return this.t.call<PldReply>(ChamberPldClient.target, "set_heating_current", req, { timeoutMs: opts?.timeoutMs ?? 65000 });
   }
 
   /** Limits on the PID output current, A. */
@@ -3761,7 +3761,7 @@ export class ChamberPldClient {
 
   /** on = PID holding the present temperature (or the last setpoint); off = manual at the present current. */
   async set_temperature_control(req: PldSwitchRequest, opts?: CallOptions): Promise<PldReply> {
-    return this.t.call<PldReply>(ChamberPldClient.target, "set_temperature_control", req, opts);
+    return this.t.call<PldReply>(ChamberPldClient.target, "set_temperature_control", req, { timeoutMs: opts?.timeoutMs ?? 65000 });
   }
 
   /** Sample shutter in front of the holder, or away. */
@@ -4655,12 +4655,12 @@ export class ExperimentDriverClient {
 
   /** experiment.driver.initiate_heating_laser */
   async initiate_heating_laser(opts?: CallOptions): Promise<Ack> {
-    return this.t.call<Ack>(ExperimentDriverClient.target, "initiate_heating_laser", {}, opts);
+    return this.t.call<Ack>(ExperimentDriverClient.target, "initiate_heating_laser", {}, { timeoutMs: opts?.timeoutMs ?? 125000 });
   }
 
   /** Turn the heating laser off. Refused while the substrate reads above 165 C (experiment.bounds.heating_laser_off_max_temperature): cutting the laser hot cools the sample all at once. cool_down first and wait until the temperature reads cold -- a to_temperature with wait=false ends its task before the substrate gets there. force=true overrides. */
   async turn_off_heating_laser(req: TurnOffHeatingLaser, opts?: CallOptions): Promise<Ack> {
-    return this.t.call<Ack>(ExperimentDriverClient.target, "turn_off_heating_laser", req, opts);
+    return this.t.call<Ack>(ExperimentDriverClient.target, "turn_off_heating_laser", req, { timeoutMs: opts?.timeoutMs ?? 125000 });
   }
 
   /** experiment.driver.start_storage */

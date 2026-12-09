@@ -180,6 +180,10 @@ from .spec import Capability, Codec, EquipmentContract, Kind, Op, StreamSpec
 #: itself -- a carousel revolve or a sample rotation at 10 deg/s takes up to ~36 s, and
 #: confirm_mask_center makes two moves.
 MOTION_TIMEOUT_S = 120.0
+#: initiate_heating_laser / turn_off_heating_laser: several heater LD steps, of which
+#: threshold on/off ramps the current for 11-12 s, then (on) up to 30 s for the log's
+#: Heat Stat to follow.
+HEATING_LASER_TIMEOUT_S = 120.0
 
 DRIVER = Capability(
     name="driver",
@@ -539,8 +543,8 @@ DRIVER = Capability(
                "hand: a `pressure` pending confirmation, resolved with confirm. Read "
                "it back with get_current_pressure before heating or growing.",
            journal=True, timeout_s=600.0),
-        Op("initiate_heating_laser", Empty, Ack, journal=True),
-        Op("turn_off_heating_laser", TurnOffHeatingLaser, Ack,
+        Op("initiate_heating_laser", Empty, Ack, journal=True, timeout_s=HEATING_LASER_TIMEOUT_S),
+        Op("turn_off_heating_laser", TurnOffHeatingLaser, Ack, timeout_s=HEATING_LASER_TIMEOUT_S,
            doc="Turn the heating laser off. Refused while the substrate reads above "
                "165 C (experiment.bounds.heating_laser_off_max_temperature): cutting "
                "the laser hot cools the sample all at once. cool_down first and wait "

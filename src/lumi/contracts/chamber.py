@@ -137,6 +137,10 @@ _LONG_S = 4 * 3600.0
 #: A waited set_temperature lasts as long as the ramp: 25 to 800 C at 2 C/min is 6.5 h.
 #: A stuck one is ended sooner by pld-service's own stall answer, or by cancel_task.
 _RAMP_S = 24 * 3600.0
+#: The heater LD ops that move its current: pld-service slews 0.2 A per control cycle
+#: (PLD Controller's ramp), so threshold on/off at 6-7 A takes 11-12 s on the real
+#: chamber, past the client's 10 s default (ITO-YSZ-01, 2026-12-09).
+_HEATER_S = 60.0
 
 
 def _pld_op(name: str, request, doc: str, *, timeout_s: float | None = None) -> Op:
@@ -261,17 +265,17 @@ PLD = Capability(
         _pld_op("set_target_auto_motion", PldAutoMotionRequest,
                 "Auto mode: the chosen motions go on with each fire_laser and off when the "
                 "train ends. Service default: spin on, twist off."),
-        _pld_op("set_heater_key", PldSwitchRequest, "Heater LD key (MI: Heating Laser Lock ACTIVE/LOCKED)."),
-        _pld_op("set_heater_start", PldSwitchRequest, "Heater LD start (MI: Heating Laser ON/OFF)."),
-        _pld_op("set_heater_threshold", PldSwitchRequest, "Heater LD idle threshold current (MI: Heating Laser Threshold)."),
-        _pld_op("set_heating_current", PldCurrentRequest, "Manual LD current, A. Switches the temperature PID off."),
+        _pld_op("set_heater_key", PldSwitchRequest, "Heater LD key (MI: Heating Laser Lock ACTIVE/LOCKED).", timeout_s=_HEATER_S),
+        _pld_op("set_heater_start", PldSwitchRequest, "Heater LD start (MI: Heating Laser ON/OFF).", timeout_s=_HEATER_S),
+        _pld_op("set_heater_threshold", PldSwitchRequest, "Heater LD idle threshold current (MI: Heating Laser Threshold).", timeout_s=_HEATER_S),
+        _pld_op("set_heating_current", PldCurrentRequest, "Manual LD current, A. Switches the temperature PID off.", timeout_s=_HEATER_S),
         _pld_op("set_heater_current_limits", PldCurrentLimitsRequest, "Limits on the PID output current, A."),
         _pld_op("set_temperature", PldTemperatureRequest,
                 "PID towards `celsius` at `ramp_c_per_min` (0 = jump); with wait, returns "
                 "once within `tolerance`.", timeout_s=_RAMP_S),
         _pld_op("set_temperature_control", PldSwitchRequest,
                 "on = PID holding the present temperature (or the last setpoint); off = "
-                "manual at the present current."),
+                "manual at the present current.", timeout_s=_HEATER_S),
         _pld_op("set_sample_shutter", PldShutterRequest, "Sample shutter in front of the holder, or away.",
                 timeout_s=_MOVE_S),
         _pld_op("fire_laser", PldFireRequest,
