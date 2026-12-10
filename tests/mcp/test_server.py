@@ -218,9 +218,10 @@ def test_the_chamber_driver_is_exposed_by_default_and_hidden_under_legacy_mi_mod
     assert {"chamber.pld.chamber_state", "chamber.pld.select_target", "chamber.pld.laser_on"} <= default
     assert not {t for t in legacy if t.startswith("chamber.pld.")}
     assert default - legacy == {t for t in default if t.startswith("chamber.pld.")}
-    # Never control ownership (an agent forcing it would lock the GUI out), the motor
-    # lock, or raw MI scripts.
-    for hidden in ("acquire_control", "release_control", "set_motor_free", "start_logging"):
+    # Control can be taken (never by force, see below) and handed back; not the motor
+    # lock or raw MI scripts.
+    assert {"chamber.pld.acquire_control", "chamber.pld.release_control"} <= default
+    for hidden in ("set_motor_free", "start_logging"):
         assert f"chamber.pld.{hidden}" not in default
     assert not {t for t in default | legacy if t.startswith("chamber.mi_mode.")}
 
@@ -229,3 +230,28 @@ def test_chamber_state_is_read_only_and_operations_are_not():
     available = tools()
     assert available["chamber.pld.chamber_state"].annotations.read_only_hint is True
     assert available["chamber.pld.fire_laser"].annotations.read_only_hint is False
+
+
+async def test_the_agent_takes_chamber_control_only_when_nobody_holds_it():
+    """Taking control from the REA GUI by force is a person's; the agent may take it
+    when free and must be able to hand it back (ITO-YSZ-01, 2026-12-09)."""
+    from lumi.contracts.payloads.pld import PldControlReply
+
+    reply = PldControlReply(granted=True, controller="lumi-pascal", message="")
+    server, client = serve("chamber.pld.acquire_control", reply)
+    name = "chamber.pld.acquire_control"
+
+    refused = await server._on_call_tool(None, types.CallToolRequestParams(
+        name=name, arguments={"force": True}))
+    assert refused.is_error and "force=True is a person's call" in refused.content[0].text
+    assert client.calls == []  # never sent
+
+    taken = await server._on_call_tool(None, types.CallToolRequestParams(name=name, arguments={}))
+    assert not taken.is_error
+    (op_name, request, _, _), = client.calls
+    assert op_name == "acquire_control" and request.force is False
+
+    server, client = serve("chamber.pld.release_control", reply)
+    released = await server._on_call_tool(None, types.CallToolRequestParams(
+        name="chamber.pld.release_control", arguments={}))
+    assert not released.is_error and client.calls[0][0] == "release_control"

@@ -91,14 +91,16 @@ EXPOSED: tuple[tuple[EquipmentContract, dict[str, frozenset[str] | None] | None]
     # operator's) and refuse a removal mid-recording.
     (RHEED, {"camera": None, "integrator": frozenset({"bboxes", "cache"})}),
     # The driver's operations are whole actions the service vets itself (interlocks,
-    # limits, read-only hardware), unlike an MI script. Not control ownership -- an
-    # agent taking control by force would lock the operator's GUI out -- not
-    # set_motor_free (releasing the holding lock leaves every axis back-driveable),
+    # limits, read-only hardware), unlike an MI script. Control ownership only without
+    # force (see REFUSED_ARGUMENTS): taking it from the REA GUI would lock the operator
+    # out, but the agent must be able to hand it back at the end of a session, or the GUI
+    # needs a forced takeover (ITO-YSZ-01, 2026-12-09). Not set_motor_free (releasing the holding lock leaves every axis back-driveable),
     # not the growth log, which experiment.start_mi_logging already drives, and not
     # the load lock or the pumps (auto_vent, auto_vac, cancel_load_lock, set_pump):
     # venting and pumping down are a person's, with the hatch and GV1 in front of them.
     (CHAMBER, {"log": None, "camera": None, "pld": frozenset({
-        "chamber_state", "get_settings", "recent_events", "recent_activity", "set_valve", "select_target",
+        "chamber_state", "get_settings", "recent_events", "recent_activity",
+        "acquire_control", "release_control", "set_valve", "select_target",
         "set_mask_position", "set_sample_position", "zero_sample", "set_rheed_gun_x", "home_axis",
         "set_target_spin", "set_target_twist", "set_target_auto_motion",
         # The master motor stop, as stop_fire: anyone may stop. Not reset_motors: a stop
@@ -124,6 +126,13 @@ EXPOSED: tuple[tuple[EquipmentContract, dict[str, frozenset[str] | None] | None]
     # not running". Not wait_for: it blocks for its own timeout, longer than a call's.
     (SYSTEM, {"registry": frozenset({"list_nodes", "get_node"})}),
 )
+
+#: Argument values an agent may not send, by (contract, capability, op): {field: value}.
+#: The op is open to the agent, the value is a person's.
+REFUSED_ARGUMENTS: dict[tuple[str, str, str], dict[str, Any]] = {
+    # Only when nobody holds control: a forced takeover is a person's, from the Deck.
+    ("chamber", "pld", "acquire_control"): {"force": True},
+}
 
 #: Seconds to wait for an answer, where the default 10 s is too short: a simulated
 #: pattern on a large screen, or a frame out of a multi-gigabyte recording.
@@ -415,6 +424,10 @@ class LumiMCPServer:
         try:
             fields, body = split_body(op, params.arguments or {})
             req = op.request.model_validate(fields)
+            for field, value in REFUSED_ARGUMENTS.get((contract.name, cap.name, op.name), {}).items():
+                if getattr(req, field, None) == value:
+                    return _error(f"{params.name}: {field}={value!r} is a person's call, not the "
+                                  "agent's; ask the person (the Deck can do it)")
             result = await client.call(op.name, req, body, actor=actor)
         except RemoteError as exc:
             return _error(str(exc))
@@ -488,7 +501,12 @@ The excimer takes settings only from the port its CM names: chamber_state's
 excimer.control true means this PC has it, false means the second PC does and every laser
 op (laser_off included) is refused. take_laser_control and release_laser are the only
 calls that move it -- ask the person before either, since the second PC may be using the
-laser. fire_laser does not check the excimer (it is still run by hand). To stop a deposition
+laser. Chamber control (chamber_state.controller) is taken by any operation when nobody
+holds it, as 'lumi-pascal'; acquire_control takes it the same way (never by force: that is
+the person's, from the Deck). release_control hands it back: call it, and release_laser if
+you took the laser, at the end of a session so the REA GUI can drive without a forced
+takeover. A release lasts only until your next operation takes control again.
+fire_laser does not check the excimer (it is still run by hand). To stop a deposition
 when something goes wrong, call experiment.driver.stop_deposition: it ends the
 perform_deposition/perform_preablation task as aborted and stops the laser.
 experiment.driver.cancel_task ends any running task the same way; a ramp or anneal it ends
