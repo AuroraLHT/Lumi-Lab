@@ -110,7 +110,11 @@ class ChamberLogHandler:
             )
         row, header = self.log_reader.get_log()
         if row is None:
-            raise RuntimeError("could not read the chamber log file")
+            live = getattr(self.log_reader, "log_file", None)
+            where = getattr(self.log_reader.config, "log_path", "")
+            raise RuntimeError(
+                f"no chamber log row read yet from {live}" if live else
+                f"could not read the chamber log file: no CSV found in {where} yet")
         return LogBatch(entries=[_entry(row, header)])
 
     async def list_log_files(self, req: ListLogFiles) -> LogFileList:
@@ -151,10 +155,12 @@ class ChamberLogHandler:
         # Storage sizes its HDF5 log table from these column names, so they have to be
         # in the state rather than inferred from whatever row happens to arrive first.
         columns: list[str] = []
+        last_time = None
         try:
-            row, _ = self.log_reader.get_log()
+            row, header = self.log_reader.get_log()
             if row:
                 columns = [str(k) for k in row]
+                last_time = _entry(row, header).time_stamp or None
         except Exception:
             log.debug("could not read log columns", exc_info=True)
 
@@ -163,8 +169,13 @@ class ChamberLogHandler:
         # fields bump the hash, which forces a frontend redeploy. The `log` op raises
         # when the reader is dead, which is what actually protects a growth. See
         # docs/TODO.md.
+        # The file being tailed, not the folder it is in: the folder alone gave no way to
+        # tell a reader that had never opened the live file (ITO-YSZ-01, 2026-12-09).
+        live = getattr(self.log_reader, "log_file", None)
         return ChamberLogReadout(
-            log_file=str(getattr(self.log_reader.config, "log_path", "") or ""),
+            log_file=str(live or getattr(self.log_reader.config, "log_path", "") or ""),
+            n_entries=getattr(self.log_reader, "_csv_row_readed", None) if live else None,
+            last_entry_time=last_time,
             columns=columns,
         )
 

@@ -803,6 +803,9 @@ heating_laser_off_max_temperature = 165.0
 # rheed_standby (between long gaps; the user, 2026-12-05): HV and optics stay on, the
 # filament steps down from standby_max_ma until the emission is at most
 # standby_emission_ua, standby_min_ma at the lowest; rheed_resume takes it back.
+# A filament cools slowly, so after each step down standby re-reads the emission every
+# standby_poll_s until it stops falling (by less than standby_settled_fraction), for
+# standby_settle_max_s at most (2026-12-09: read at 3 s it ran to the floor at 2.45 uA).
 [experiment.rheed]
 hv_kv = 25.0
 filament_start_ma = 1800.0
@@ -822,6 +825,9 @@ deflection_y_ma = 223.0
 standby_min_ma = 1000.0
 standby_max_ma = 1500.0
 standby_emission_ua = 2.0
+standby_settle_max_s = 30.0
+standby_poll_s = 2.0
+standby_settled_fraction = 0.03
 
 # PASCAL target-carousel slot -> chamber-log field name. Chamber-specific; was a
 # hardcoded dict (_target_id_mapper) inside BaseExperimentManager.__init__.

@@ -114,6 +114,15 @@ class RheedGunSettings:
     standby_min_ma: float = 1000.0
     standby_max_ma: float = 1500.0
     standby_emission_ua: float = 2.0
+    #: A filament cools more slowly than it heats: read `emission_settle_s` after a step
+    #: down, the emission is still falling. On the real gun (ITO-YSZ-01, 2026-12-09)
+    #: standby went 1500 -> 1000 mA in 50 s, each step read at 3 s, and stopped at the
+    #: floor reading 2.45 uA. So after each step down standby re-reads every
+    #: `standby_poll_s` until a reading falls by less than `standby_settled_fraction`
+    #: (or 0.05 uA), the emission reaches the target, or `standby_settle_max_s` is up.
+    standby_settle_max_s: float = 30.0
+    standby_poll_s: float = 2.0
+    standby_settled_fraction: float = 0.03
 
     def with_overrides(self, **values) -> "RheedGunSettings":
         return replace(self, **{k: float(v) for k, v in values.items() if v is not None})
@@ -676,6 +685,23 @@ class RheedGun:
         await asyncio.sleep(s.emission_settle_s)
         return (await self._rheed()).emission_ua
 
+    async def _settled_emission(self, s: RheedGunSettings) -> float | None:
+        """After a step down: the emission once it has stopped falling (see
+        `standby_settle_max_s`), or once it is at the standby target."""
+        emission = await self._emission(s)
+        deadline = time.monotonic() + s.standby_settle_max_s
+        while (emission is not None and emission > s.standby_emission_ua
+               and time.monotonic() < deadline):
+            await asyncio.sleep(s.standby_poll_s)
+            now = (await self._rheed()).emission_ua
+            if now is None:
+                break
+            falling = emission - now > max(0.05, s.standby_settled_fraction * emission)
+            emission = now
+            if not falling:
+                break
+        return emission
+
     async def standby(self, filament_ma: float | None = None) -> dict:
         """The filament down to save it, HV and optics left on: to `filament_ma`, or
         (None) from `standby_max_ma` down a step at a time until the emission is at
@@ -703,7 +729,7 @@ class RheedGun:
                 ma = min(s.standby_max_ma, working["working_ma"] or s.standby_max_ma)
                 while True:
                     await self._filament(s, ma, True)
-                    emission = await self._emission(s)
+                    emission = await self._settled_emission(s)
                     steps.append({"filament_ma": ma, "emission_ua": emission})
                     if emission is not None and emission <= s.standby_emission_ua:
                         break

@@ -113,12 +113,15 @@ class PylonCamera(GenericCamera):
                 self.camera.GainAuto.Value = "Continuous" 
             else:
                 self.camera.GainAuto.Value = "Off"
-                self.camera.GainRaw.Value = self.config.gain
+                # GainRaw and BlackLevelRaw are integer nodes: pylon refuses a float
+                # ("Wrong number or type of arguments"), and every gain change from the
+                # Deck, which arrives as 120.0, was rolled back (ITO-YSZ-01, 2026-12-09).
+                self.camera.GainRaw.Value = int(round(self.config.gain))
 
             self.camera.MaxNumBuffer.Value = self.config.camera_max_num_buffer
             self.camera.GammaEnable.Value = True
             self.camera.Gamma.Value = self.config.gamma
-            self.camera.BlackLevelRaw.Value = self.config.black_level
+            self.camera.BlackLevelRaw.Value = int(round(self.config.black_level))
             
             for aoi in self.camera.AutoFunctionAOISelector.GetSymbolics():
                 self.camera.AutoFunctionAOISelector.SetValue(aoi)
