@@ -28,5 +28,28 @@ holds a given material.
 
 - A good as-loaded pattern is mostly spots lying on the zeroth Laue circle
   (`rheed.md`).
+- Size: read it off the chamber camera against the 10×10 mm holder frame (SKILL.md §3).
 - Preparation varies by sample: a high-temperature anneal, or a chemical etch followed by
   one, to improve the surface.
+
+## Growths that worked
+
+Starting points, not rules: confirm each with the person, and check today's slot map.
+
+### ITO on YSZ(111) (ITO-YSZ-01, 2026-12-09, growth 18, sample 58)
+
+The first ITO in Lumi. Project Lumi-ITO; substrates named `ITO-YSZ-NN`.
+
+| | |
+| --- | --- |
+| substrate | YSZ(111), 5×5×0.5 mm (30 °C/min) |
+| target | ITO, no pre-ablation (set to 0) |
+| temperature | 700 °C (pyrometer emissivity 0.262), 5 min hold |
+| gas | O2 5e-3 Torr for heating, growth and cooling |
+| laser | EGY 216.5 mJ at the excimer ≈ 88 mJ at the meter (~2 J/cm²), 3 Hz |
+| pulses | 760 for ~30 nm, from a rate like LSMO's (114 pulses ≈ 4–5 nm); to be confirmed by XRR/XRD |
+| RHEED | streaky throughout; half-order streaks within ~25 pulses (`rheed.md`) |
+
+Raster check afterwards (no sample exposure: shutter closed, mask at 75 mm): 4 × 300
+pulses on the ITO target at 3, 3, 10 and 3 Hz, spin and twist AUTO, 0 missed. The person
+tuned the raster pattern between trains.

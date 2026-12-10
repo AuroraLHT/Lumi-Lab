@@ -40,6 +40,28 @@ outside the laser's range (report it; do not pick another energy yourself). Chan
 excimer by hand (`set_laser_energy` / `set_laser_hv`) forgets the setting, so call
 `begin_set_laser_power` again before depositing.
 
+**The ratio depends on the HV.** It is measured at 21 kV, but the excimer runs at a
+higher HV in energy mode for a deposition energy, and there the ratio is lower. On
+2026-12-09 (ITO-YSZ-01):
+
+| HV | source mJ | meter mJ | ratio |
+| --- | --- | --- | --- |
+| 21.0 kV (daily test) | 152.7 | 64.35 | 0.4215 |
+| ~23.1 kV (EGY 208.5) | 209.4 | 84 | 0.401 |
+| ~23.7 kV (EGY 219.5) | 220.5 | 89.5 | 0.406 |
+
+So `begin_set_laser_power` from the 21 kV test gives ~4–5% less at the meter than asked
+for at 23–24 kV (88 mJ asked → ~84 mJ). Tell the person when the energy matters. That day
+the person set EGY 216.5 mJ directly instead ("typical 2 J/cm² ≈ 88 mJ at the exit");
+use the excimer energy a person gives you, and record the meter energy it gives. A second
+test point near the deposition HV (e.g. 24 kV) would close the gap; there is no tool for
+it yet.
+
+**Energy mode settles.** After switching to energy mode or changing its setpoint, the
+pulse energy needs about 20–40 pulses to settle. When the exact energy matters, fire
+~20 pulses at Clear with the sample shutter closed before the deposition (on 2026-12-09:
+219.8 mJ at 23.61 kV after 20).
+
 Every growth record keeps the energy at the meter (`laser_power`), the excimer energy it
 was set to (`laser_source_energy`) and the ratio (`laser_meter_ratio`).
 

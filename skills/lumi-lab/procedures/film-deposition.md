@@ -17,8 +17,9 @@ with `get_target_name_by_id` now; slots change when targets are swapped.
    is known, and pass it as `substrate_name` (`reference/records.md`).
 3. Ask the person: heat in gas or in vacuum? If gas, set the pressure first (step 8).
    `initiate_heating_laser`, then `to_temperature` to the first layer's temperature at
-   the substrate's ramp rate (SKILL.md §1), with `wait: false` (SKILL.md §3). Poll the
-   temperature until it is within tolerance. **Snapshot: chamber `heated`.**
+   the substrate's ramp rate (SKILL.md §1), with `wait: false` (SKILL.md §3). Once it
+   is above 350 °C, do step 6 while it ramps. Poll the temperature until it is within
+   tolerance. **Snapshot: chamber `heated`.**
 4. Laser test, if `list_laser_tests` shows none `today` (once a day, `reference/laser.md`).
    A person sets the excimer to ON first. `begin_laser_test` → the person says yes and
    you `fire_laser_test` (wait for its task), or they fire it themselves →
@@ -26,9 +27,12 @@ with `get_target_name_by_id` now; slots change when targets are swapped.
 5. Pre-ablation amounts: `list_target_preablation`. For any layer's target material not
    listed, ask the person how many pulses (and the rate; 0 = never pre-ablate it) and
    `set_target_preablation`. Do not pick a number yourself.
-6. `rheed_on` and its emission search to `finish_rheed_on` (SKILL.md §2), then a person adjusts the beam and sample stage. Look at `rheed.camera.image`: is it a
-   good substrate pattern (`reference/rheed.md`)? If not, stop and say so. (Skipped
-   while the RHEED is down for maintenance.)
+6. On the ramp, above 350 °C: `rheed_on` and its emission search to `finish_rheed_on`
+   (SKILL.md §2), then the deflection search, clip clearing and azimuth
+   (`procedures/rheed-azimuth-alignment.md`). Look at `rheed.camera.image`: is it a
+   good substrate pattern (`reference/rheed.md`)? If not, stop and say so. Then
+   `rheed_standby` until shortly before the first fire if that is more than ~5 min
+   away. (Skipped while the RHEED is down for maintenance.)
 
 ## Each layer
 
@@ -39,7 +43,10 @@ with `get_target_name_by_id` now; slots change when targets are swapped.
    with `get_current_pressure` and wait until it
    is within tolerance (SKILL.md §4).
 9. `begin_set_laser_power` with this layer's energy at the meter. The driver sets the
-   excimer from today's laser test; no one reads the meter.
+   excimer from today's laser test; no one reads the meter. The test is at 21 kV and
+   overestimates the energy at the deposition HV by ~4–5% (`reference/laser.md`): say
+   so, or use the energy the person gives you for the excimer. `laser_on` only now,
+   with the settle pulses (SKILL.md §2).
 10. `perform_preablation` with this layer's target, leaving `num_pulse` out (the amount
     set for its material is used; a target set to 0 is refused: skip it). Wait.
 11. RHEED boxes, once per substrate: if there is no specular box (yours or the
@@ -58,12 +65,16 @@ and finishing it after the first leaves nothing to grow the next on.
 
 ## After the last layer
 
-14. A person sets the excimer to standby.
+14. Excimer to `laser_standby` (a person does it if you do not hold the excimer).
 15. `anneal` if the stack calls for it, then `cool_down` at the substrate's ramp rate in
-    the right atmosphere (O2 for oxides). Wait until `get_current_temperature` reads
-    165 °C or less. **Snapshot: chamber `cooled`.**
-16. `turn_off_heating_laser`, only now (SKILL.md §1).
-17. `rheed_off`, then `finish_substrate`.
+    the right atmosphere (O2 for oxides), with the gun in `rheed_standby` if nothing will
+    be watched. Wait until `get_current_temperature` reads 165 °C or less.
+    **Snapshot: chamber `cooled`.**
+16. `turn_off_heating_laser`, only now (SKILL.md §1). Read `chamber_state.heater` back:
+    threshold, start and key all off.
+17. `rheed_off`, then `finish_substrate`. Then the end of the session (SKILL.md §2):
+    excimer off, `release_laser`, extract ready if asked (SKILL.md §3),
+    `release_control` last.
 18. Report: `get_sample` (the layer stack should match the plan), `list_growths` for the
     sample (what each growth fired, its outcome), plus what each snapshot showed
     (`list_snapshots` for the sample).
