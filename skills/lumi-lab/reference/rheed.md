@@ -18,6 +18,7 @@
 | Spots *not* on the Laue circle, arranged on a grid (transmission spots) | 3D islands: the beam passes through them. Growth has gone rough. |
 | Rings, or arcs | Polycrystalline or textured film. |
 | Extra, fainter streaks between the main ones | A surface reconstruction. They look like the main features and sit at a simple fraction (½, ⅓, …) of the main spacing; if not, suspect a second phase instead. |
+| On YSZ(111), half-order streaks between the substrate's within ~25 pulses | Epitaxial ITO (bixbyite, a ≈ 10.12 Å ≈ 2 × YSZ): its doubled cell. Expected, not a second phase (ITO-YSZ-01). |
 | Diffuse, dim, no clear features | Amorphous, contaminated, or the gun/gain is off. Check the gain before concluding anything. |
 
 ## Oscillations

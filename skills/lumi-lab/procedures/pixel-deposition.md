@@ -30,9 +30,11 @@ aligned by `auto_align_center_mask` rather than by a person.
    (SKILL.md §3). Poll the temperature until it is within tolerance. **Snapshot: chamber `heated`.** If the temperature
    changed, align the mask again (thermal expansion moves the holder), then
    `to_current_pixel`.
-9. A person sets the excimer to ON. `rheed_on` and its emission search if the gun is off
-   (`chamber.pld.chamber_state` `rheed.filament_on`; SKILL.md §2), then the person adjusts
-   the beam and stage.
+9. `rheed_on` and its emission search if the gun is off (`chamber.pld.chamber_state`
+   `rheed.filament_on`; SKILL.md §2), on the ramp once above 350 °C, then the deflection
+   search (`procedures/rheed-azimuth-alignment.md`; the person adjusts the beam screws
+   and stage only if that finds nothing). The excimer ON only shortly before the fire,
+   with the settle pulses (SKILL.md §2).
    `begin_adjust_rheed_gain` → the person sets and confirms the gain. Look at
    `rheed.camera.image`: a good pattern for this position? If not, stop and say so.
    (Skipped while the RHEED is down for maintenance.)
@@ -62,9 +64,12 @@ whether to align by hand (`begin_check_mask_center`).
 
 ## After the last pixel
 
-15. A person sets the excimer to standby.
-16. `cool_down` at the substrate's ramp rate in the right atmosphere. Wait until
-    `get_current_temperature` reads 165 °C or less. **Snapshot: chamber `cooled`.**
-17. `turn_off_heating_laser`, only now (SKILL.md §1), then `rheed_off`.
+15. Excimer to `laser_standby` (a person does it if you do not hold the excimer).
+16. `cool_down` at the substrate's ramp rate in the right atmosphere, with the gun in
+    `rheed_standby` if nothing will be watched. Wait until `get_current_temperature`
+    reads 165 °C or less. **Snapshot: chamber `cooled`.**
+17. `turn_off_heating_laser`, only now (SKILL.md §1), then `rheed_off`. Then the end of
+    the session (SKILL.md §2): excimer off, `release_laser`, extract ready if asked,
+    `release_control` last.
 18. Report: `list_samples` with this substrate's `substrate_id` (every grown position
     should say so; left out, it lists every substrate), plus what each snapshot showed.

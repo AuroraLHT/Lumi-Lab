@@ -77,12 +77,24 @@ holds it and every laser op is refused. Moving that control (`take_laser_control
 `release_laser`) is the person's call: ask first. Under `--use-legacy-mi-mode` the excimer
 stays by hand.
 
+**[hard]** While you hold the excimer, keep it in `laser_standby` through every long wait:
+the heating ramp, the hold, pressure settling, the cool-down, waiting on a person.
+`laser_on` only shortly before you fire. After `laser_on` (or any energy change), check the
+energy setpoint in `chamber_state.excimer`; when the exact energy matters, fire about 20
+settle pulses at Clear with the sample shutter closed first (energy mode needs 20–40 pulses
+to settle, `reference/laser.md`). `laser_off` once nothing more will be fired.
+
 Chamber control (`chamber_state.controller`): any `chamber.pld` operation takes it as
-`lumi-pascal` when nobody holds it, and keeps it. **[hard]** At the end of a session, once
-nothing of yours is running, `chamber.pld.release_control` (and `release_laser` if you
-took the laser), so the REA GUI can drive without a forced takeover. A release lasts only
-until your next operation, so release last. Never take control from someone else:
+`lumi-pascal` when nobody holds it, and keeps it. Never take control from someone else:
 `acquire_control` with `force` is refused to you; if the GUI holds it, ask the person.
+
+**[hard]** End of a session, in this order, once nothing of yours is running:
+1. Excimer `laser_off`, then `release_laser` if you took it.
+2. Anything else the person asked for (e.g. extract ready, §3).
+3. `chamber.pld.release_control`, last: a release lasts only until your next
+   `chamber.pld` operation, so nothing may follow it. Then the REA GUI can drive without
+   a forced takeover. If `release_control` is not among your tools (an older MCP server),
+   ask the person to release from the Deck after your last operation.
 
 To stop a deposition or preablation that is going wrong, call
 `experiment.driver.stop_deposition`: it ends the task (its result says `aborted`) and
@@ -116,8 +128,13 @@ switches the gun. Focus and deflection depend on the alignment: pass the person'
 when they give them. A `rheed_on` that fails says what was reached and leaves the gun as
 it got: tell the person, and do not retry blindly.
 
-Also by hand, with no tool: the RHEED beam position screws, incidence angle and
-sample-stage adjustment, and pressing MOTOR ENABLE when `is_motor_free` says the holding lock is released. A
+The beam deflection (X/Y, `chamber.pld.set_rheed_deflection`) is yours: you find the beam
+on the sample yourself (`procedures/rheed-azimuth-alignment.md`), and call the person only
+when nothing shows after that search and the clip-clearing rotation. `rheed_off` takes
+about a minute from 25 kV / 1000 mA (67 s on 2026-12-09).
+
+Also by hand, with no tool: the RHEED beam position screws, incidence angle, camera gain
+and sample-stage adjustment, and pressing MOTOR ENABLE when `is_motor_free` says the holding lock is released. A
 Mask1 move or homing refused with `chamber_state.motion.sample_too_low` set means the sample
 sits below its height threshold: ask the person to raise it (by hand), do not retry.
 The pressure is set by pld-service itself under the default driver, control first, then
@@ -164,7 +181,8 @@ What applies to both:
 
 - **Before starting**, check the lab is alive: `system.registry.list_nodes`,
   `check_mi_mode`, `check_logging_alive`, `get_pump_status`, `get_valve_status`,
-  `is_motor_free`. `check_mi_mode` answering `off` means the chamber is not taking
+  `is_motor_free`. If `check_logging_alive` fails with "could not read the chamber log
+  file" while `chamber.pld.chamber_state` is live, see `reference/equipment.md`. `check_mi_mode` answering `off` means the chamber is not taking
   commands: its message says why (pld-service down or read-only on hardware, or, under
   the legacy MI driver, PASCAL not in MI Mode). Ask the person to fix that, and do not
   send anything else until it says `on`. `busy` means someone else is driving (the REA
@@ -193,6 +211,13 @@ What applies to both:
 - Targets: the carousel slots are A–F plus Clear and Monitor. The chamber log's `TG No.`
   counts from 0: 0 = A, 1 = B, 2 = C, 3 = D, 4 = E, 5 = F, 6 = Clear, 7 = Monitor.
   `get_current_target` does the conversion and names what is loaded there.
+- **Substrate size**: read it off the chamber camera (carousel at Clear or Monitor) before
+  asking. The black holder frame is 10×10 mm (about 98 px a side in the 480×368 frame,
+  turned about 45°). Substrates are polished on one side and show clear edges, even
+  transparent YSZ. Ask the person only if it is unclear. The size sets the ramp limit (§1).
+- **[hard]** RHEED alignment (`procedures/rheed-azimuth-alignment.md`) is done on the
+  heating ramp, once the temperature is above 350 °C, not after it reaches the setpoint:
+  gun, deflection, azimuth and fine alignment fit inside a 30 °C/min ramp to 700 °C.
 - **[hard]** Never deposit without `start_storage` returning `ok`: the growth would leave
   no record.
 - **[hard]** `finish_experiment_record` gets the **measured** pressure, not the requested
@@ -219,16 +244,20 @@ What applies to both:
   on the same places of the sample only after this. Re-zero only for a new substrate or
   when a person asks.
 - **[thumb]** Anneal and cool down in O2 for oxides.
-- **[thumb]** Long gaps: when nothing will change for more than ~5 minutes (between
-  layers, a long anneal, waiting on a person), spare the RHEED filament and the disk
-  without ending the recording or the growth:
+- **[thumb]** Long gaps: when nothing will be watched for more than ~5 minutes (between
+  layers, a long anneal, the cool-down, waiting on a person), spare the RHEED filament,
+  the excimer (`laser_standby`, §2) and the disk without ending the recording or the
+  growth:
   1. Close the sample shutter if the gap is between layers. Then
      `set_storage_frame_interval` (e.g. 60–600 s) for a slow time-lapse. That is the
      default: something may still change (temperature, pressure, the pattern
      relaxing). Use `pause_storage` instead only when the RHEED cannot show anything
      useful (the gun will be off, the sample turned away). Events and the chamber log
      stay at full detail either way.
-  2. `rheed_standby`, once the gun is on and no emission search is open.
+  2. `rheed_standby`, once the gun is on and no emission search is open. On the lab gun
+     the emission can stay at 2–3 µA all the way down to the 1000 mA floor, and need
+     not fall steadily step by step: the message says it is still above 2 µA. That is
+     the gun, not a failure; leave it in standby.
   3. Before the next fire, go back in reverse: `rheed_resume` (it blocks ~15-20 s
      while the filament ramps up, and reports the emission against the one before
      standby; fire once it returns, no extra wait), then `resume_storage` if you
@@ -237,6 +266,11 @@ What applies to both:
   Before asking a person something that can wait, put the gun in standby and the
   excimer in `laser_standby` first: an answer can take hours (DRY-FULL-04 waited 9.8 h
   at full filament current with the excimer on).
+- **Extract ready** (when the person asks for it, so they can take the sample out): mask
+  at 0 mm (home), carousel at Clear, sample shutter away, heating laser off (threshold,
+  start and key), RHEED gun off, excimer off. The sample rotation stays where it is. Gas
+  only as the person says (e.g. pressure control off, then MFC1 to 0). Read each back from
+  `chamber_state` and report it.
 
 ### Snapshots
 
@@ -245,9 +279,9 @@ What applies to both:
 
 | stage | chamber camera | RHEED camera |
 | --- | --- | --- |
-| `start` | yes | |
+| `start` (sample shutter away, so the sample shows) | yes | |
 | `heated` | yes | |
-| `depo_start` | yes | yes |
+| `depo_start` (after the first pulses: about 5 s after the fire starts, not before it) | yes | yes |
 | `depo_mid` (half the pulses ÷ repetition rate after starting) | | yes |
 | `depo_end` | yes | yes |
 | `cooled` | yes | |
