@@ -233,3 +233,19 @@ def test_masks_do_not_share_a_routing_key_with_the_browser_view():
     assert detection.stream.codec is Codec.NPZ      # pattern + masks
     assert overlay.stream.codec is Codec.JSON       # boxes only
     assert detection.keys("detection").publish != overlay.keys("detection").publish
+
+
+@pytest.mark.parametrize("contract,cap,op,at_least", [
+    ("chamber", "pld", "set_heater_threshold", 30.0),
+    ("chamber", "pld", "set_heater_start", 30.0),
+    ("chamber", "pld", "set_heater_key", 30.0),
+    ("chamber", "pld", "set_heating_current", 30.0),
+    ("chamber", "pld", "set_temperature_control", 30.0),
+    ("experiment", "driver", "initiate_heating_laser", 90.0),
+    ("experiment", "driver", "turn_off_heating_laser", 90.0),
+])
+def test_heater_ops_wait_out_the_ld_current_ramp(contract, cap, op, at_least):
+    """pld-service slews the LD current 0.2 A per control cycle: threshold on/off at
+    6-7 A took 11-12 s on the real chamber, past the 10 s default, and the timeout cut
+    turn_off_heating_laser before start and key off (ITO-YSZ-01, 2026-12-09)."""
+    assert (REGISTRY[contract].capability(cap).op(op).timeout_s or 0.0) >= at_least
