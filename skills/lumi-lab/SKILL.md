@@ -77,6 +77,13 @@ holds it and every laser op is refused. Moving that control (`take_laser_control
 `release_laser`) is the person's call: ask first. Under `--use-legacy-mi-mode` the excimer
 stays by hand.
 
+Chamber control (`chamber_state.controller`): any `chamber.pld` operation takes it as
+`lumi-pascal` when nobody holds it, and keeps it. **[hard]** At the end of a session, once
+nothing of yours is running, `chamber.pld.release_control` (and `release_laser` if you
+took the laser), so the REA GUI can drive without a forced takeover. A release lasts only
+until your next operation, so release last. Never take control from someone else:
+`acquire_control` with `force` is refused to you; if the GUI holds it, ask the person.
+
 To stop a deposition or preablation that is going wrong, call
 `experiment.driver.stop_deposition`: it ends the task (its result says `aborted`) and
 stops the laser. `chamber.pld.stop_fire` stops only a pulse train, for a `fire_laser` of
