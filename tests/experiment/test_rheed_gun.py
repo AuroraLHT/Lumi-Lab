@@ -22,7 +22,7 @@ from lumi.experiment.rheed_gun import (
     saturation_hint,
 )
 
-FAST = RheedGunSettings(emission_settle_s=0.0, poll_s=0.0, ramp_timeout_s=0.05)
+FAST = RheedGunSettings(emission_settle_s=0.0, poll_s=0.0, ramp_timeout_s=0.05, standby_poll_s=0.0)
 
 
 class FakeGun:
@@ -462,6 +462,45 @@ async def test_standby_stops_at_the_floor_and_says_the_emission_is_still_high():
     result = await rheed.standby()
     assert result["emission_steps"][-1]["filament_ma"] == 1000
     assert "still above" in result["message"]
+
+
+class LaggingGun(StandbyGun):
+    """A filament that cools slowly: after a step down the emission falls a fifth of the
+    way to its steady value at each read (the real gun, ITO-YSZ-01, 2026-12-09)."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.shown: float | None = None
+        self.reads = 0
+
+    async def state(self) -> PldChamberState:
+        state = await super().state()
+        r = self.r
+        if r.filament_on and r.hv_on and r.filament_set_ma < 1600:
+            steady = r.emission_ua
+            self.shown = steady if self.shown is None or self.shown < steady else self.shown + 0.2 * (steady - self.shown)
+            r.emission_ua = round(self.shown, 4)
+            self.reads += 1
+        return state
+
+
+async def _standby_from_hot(settings: RheedGunSettings) -> dict:
+    gun = LaggingGun(knee=1950)
+    rheed = RheedGun(gun, settings)
+    await rheed.on(judge="rule")
+    gun.shown = 30.0  # still hot from the working current
+    return await rheed.standby()
+
+
+async def test_standby_waits_for_a_cooling_filament_before_stepping_further_down():
+    settled = await _standby_from_hot(FAST)
+    # Steady emission is 2 uA at 1400 mA: waiting for each reading to stop falling ends
+    # within a step of it, not at the floor.
+    assert settled["standby"]["filament_ma"] >= 1350
+    assert "still above" not in settled["message"]
+    # One read a step (no time to settle, as before) runs on further down.
+    hurried = await _standby_from_hot(replace(FAST, standby_settle_max_s=0.0))
+    assert hurried["standby"]["filament_ma"] < settled["standby"]["filament_ma"]
 
 
 async def test_standby_is_refused_with_the_gun_off_or_out_of_range():

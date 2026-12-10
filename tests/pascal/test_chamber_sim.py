@@ -865,3 +865,126 @@ def test_an_old_heater_calibration_in_settings_is_refused_with_what_to_change():
         _check_heater_settings(DynaBox(old))
     assert "heater_calibration" in str(refused.value)
     assert "current_at_temperature_min" in str(refused.value)
+
+
+# --- the reader finds the live file without a watchdog event ---------------------
+#
+# On the lab PC PASCAL holds its CSV open while it appends, and Windows often sends no
+# "modified" event for it: the reader, which only opened a file on that event, never
+# opened the live one, and every latest-row read failed ("could not read the chamber
+# log file") while log_window, which lists the folder, worked (ITO-YSZ-01, 2026-12-09).
+
+
+class _DeafObserver:
+    """A directory watcher that never reports anything, as on Windows."""
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+    def join(self, timeout=None):
+        pass
+
+
+def _deaf_reader(log_dir: Path, monkeypatch) -> LogReader:
+    import lumi.pascal.log_reader as lr
+
+    monkeypatch.setattr(lr, "RESCAN_S", 0.1)
+    reader = LogReader(
+        config=LogReaderConfig(queue_size=10, idle_time=0.01, log_path=str(log_dir)),
+        name="test_deaf_reader", daemon=True,
+    )
+    reader.create_directory_watcher = lambda: setattr(reader, "_observer", _DeafObserver())
+    return reader
+
+
+def _write_log(path: Path, model: ChamberModel, *seconds: int) -> None:
+    lines = [",".join(LOG_COLUMNS)]
+    lines += [",".join(render_row(model.snapshot(), datetime.datetime(2026, 12, 9, 12, 0, s)))
+              for s in seconds]
+    path.write_text("\n".join(lines) + "\n")
+
+
+def _wait(predicate, what: str, timeout: float = 5.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(0.02)
+    raise AssertionError(f"timed out waiting for {what}")
+
+
+def test_the_reader_opens_the_newest_file_and_serves_its_last_row_at_start(tmp_path, monkeypatch):
+    import os
+
+    from lumi.pascal.log_reader import newest_log_file
+
+    model = ChamberModel(ChamberSimConfig(temperature_noise=0.0))
+    old, live = tmp_path / "chamber_log_20261208_090000.csv", tmp_path / "chamber_log_20261209_124104.csv"
+    _write_log(old, model, 0, 1)
+    _write_log(live, model, 2, 3)
+    os.utime(old, (time.time() - 3600, time.time() - 3600))
+    assert newest_log_file(tmp_path) == live
+
+    reader = _deaf_reader(tmp_path, monkeypatch)
+    reader.start()
+    try:
+        # No write event and no new row: the last row already there is the reading.
+        _wait(lambda: reader.get_log()[0] is not None, "the reader to serve the live file's last row")
+        assert os.path.normcase(str(live)) == reader.log_file
+        assert reader.get_log()[0]["time_stamp"].endswith("12:00:03")  # the live file's last row
+    finally:
+        reader.stop()
+
+
+def test_the_reader_moves_to_a_new_file_without_a_watchdog_event(tmp_path, monkeypatch):
+    import os
+
+    model = ChamberModel(ChamberSimConfig(temperature_noise=0.0))
+    first = tmp_path / "chamber_log_20261209_100000.csv"
+    _write_log(first, model, 0)
+    os.utime(first, (time.time() - 60, time.time() - 60))
+
+    reader = _deaf_reader(tmp_path, monkeypatch)
+    reader.start()
+    try:
+        _wait(lambda: reader.log_file == os.path.normcase(str(first)), "the first file")
+        # PASCAL starts a new log (start_mi_logging): the reader follows within a rescan.
+        second = tmp_path / "chamber_log_20261209_124104.csv"
+        model.set_shutter(True)
+        model.tick(2.0)
+        _write_log(second, model, 5)
+        _wait(lambda: reader.log_file == os.path.normcase(str(second)), "the reader to move to the new file")
+        _wait(lambda: reader.get_log()[0]["Sample Shutter"] is True, "the new file's row")
+    finally:
+        reader.stop()
+
+
+def test_an_empty_folder_says_so_and_the_readout_names_the_live_file(tmp_path, monkeypatch):
+    import os
+
+    from lumi.contracts.payloads.common import Empty
+    from lumi.pascal.handlers import ChamberLogHandler
+
+    reader = _deaf_reader(tmp_path, monkeypatch)
+    handler = ChamberLogHandler(reader)
+    reader.start()
+    try:
+        with pytest.raises(RuntimeError, match="no CSV found"):
+            asyncio.run(handler.log(Empty()))
+        assert handler.readout().log_file == str(tmp_path)
+
+        model = ChamberModel(ChamberSimConfig(temperature_noise=0.0))
+        live = tmp_path / "chamber_log_20261209_124104.csv"
+        _write_log(live, model, 0, 1)
+        _wait(lambda: reader.get_log()[0] is not None, "the reader to find the new file")
+        assert asyncio.run(handler.log(Empty())).entries
+        readout = handler.readout()
+        assert readout.log_file == os.path.normcase(str(live))
+        assert readout.n_entries == 1  # the last row, kept when it jumped to the end
+        assert readout.last_entry_time
+        assert readout.columns
+    finally:
+        reader.stop()
