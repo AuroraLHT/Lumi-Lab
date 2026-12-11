@@ -10,6 +10,7 @@ should not need pypylon installed to import this module.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import math
 import time
@@ -22,7 +23,7 @@ from lumi.base.camera.web_camera import WebCamera, WebCameraConfig
 from lumi.config import settings
 from lumi.rheed.integrator import MultiBoxIntegrator, MultiBoxIntegratorConfig
 from lumi.rheed.livefft import STFTCalculator, STFTCalculatorConfig
-from lumi.rheed.sim_frames import DEFAULT_SIM_FRAME
+from lumi.rheed.sim_frames import DEFAULT_SIM_FRAME, SIM_FRAMES
 from lumi.rheed.sim_frames import resolve as resolve_sim_frame
 
 log = logging.getLogger(__name__)
@@ -171,17 +172,23 @@ class GrowthClock:
 
 
 def build_camera(src: str, sim_frame: str | None = None, frame_scale=None,
-                 feature_scale=None):
+                 feature_scale=None, twin_state=None):
     """Returns (camera, frame_processing, height, width).
 
-    `sim_frame` (simcam only) picks what the simulated camera shows: a name from
+    `sim_frame` (simcam) picks what the simulated camera shows: a name from
     lumi.rheed.sim_frames ("sto", "ysz") or a path. None takes `rheed.simcam.source`.
+    For twincam, a name only: that frame's surface and screen origin.
     `frame_scale` (simcam only): `() -> float` on each frame's brightness, e.g.
-    `GunBeam.scale`. `feature_scale` (simcam only): `() -> float` on the image's
+    `GunBeam.scale`. `feature_scale` (simcam, twincam): `() -> float` on the image's
     diffraction features (a soft mask of the frame's own bright spots and streaks),
     e.g. `GrowthClock.scale`; it replaces the clock-driven base and feature
     oscillations, so the image changes only with it.
+    `twin_state` (twincam only): `() -> PldChamberState | None`, the chamber's latest
+    state (lumi.rheed.twin_camera.LatestState), which the frame is rendered from.
     """
+    if src == "twincam":
+        return build_twin_camera(twin_state, feature_scale, sim_frame)
+
     if src == "pylon":
         # Imported here, not at module scope: only the camera host has pypylon.
         from lumi.base.camera.pylon_camera import PylonCamera, PylonCameraConfig, list_devices
@@ -263,6 +270,61 @@ def build_camera(src: str, sim_frame: str | None = None, frame_scale=None,
         daemon=True,
     )
     return camera, _to_rgb, cfg.height, cfg.width
+
+
+def build_twin_camera(twin_state, feature_scale=None, sim_frame: str | None = None):
+    """The twin's RHEED camera (`--src twincam`), from `[rheed.twincam]`: a missing key
+    takes TwinScene's default. The screen is `[simulation.rheed.screen]`, the one a
+    `rheed_spots` request with no screen gets, so the two agree on rod offsets.
+
+    `sim_frame` ("sto", "ysz") shows that frame's surface instead, and moves the screen's
+    origin to that frame's, as the simulation node's `--sim-frame` does."""
+    # Imported here: the simulator needs gemmi (the rheedsim extra), which only a
+    # machine running the twin camera has.
+    from lumi.contracts.payloads.simulation import ScreenSpec
+    from lumi.rheed.twin_camera import TwinCamera, TwinCameraConfig, TwinScene
+
+    cfg = dict(settings.get("rheed.twincam", {}) or {})
+    cfg = {k.lower(): v for k, v in cfg.items()}
+    screen_cfg = dict(settings.get("simulation.rheed.screen", {}) or {})
+    screen = ScreenSpec(**{k.lower(): v for k, v in screen_cfg.items()})
+    scene = TwinScene.from_settings(cfg)
+    if sim_frame is not None:
+        if sim_frame not in SIM_FRAMES:
+            raise ValueError(f"twincam: --sim-frame must be one of {', '.join(SIM_FRAMES)}, "
+                             f"not {sim_frame!r} (a picture has no surface to simulate)")
+        frame = SIM_FRAMES[sim_frame]
+        scene = dataclasses.replace(scene, structure=frame.structure, normal=frame.normal,
+                                    azimuth=frame.azimuth, termination=None)
+        screen = screen.model_copy(update={"origin_x_px": frame.origin_px[0],
+                                           "origin_y_px": frame.origin_px[1]})
+    camera = TwinCamera(
+        config=TwinCameraConfig(
+            frame_dims=(screen.height_px, screen.width_px),
+            fps=int(cfg.get("fps", 30)),
+            queue_size=int(cfg.get("queue_size", 2)),
+            idle_time=float(cfg.get("idle_time", 0.0033)),
+            scene=scene,
+            screen=screen,
+            state=twin_state,
+            render_scale=int(cfg.get("render_scale", 2)),
+            cache_size=int(cfg.get("cache_size", 48)),
+            exposure_time=float(cfg.get("exposure_time", 60000)),
+            gain=float(cfg.get("gain", 200)),
+            gamma=float(cfg.get("gamma", 1.0)),
+            max_intensity=int(cfg.get("max_intensity", 4095)),
+            noise_read=float(cfg.get("noise_read", 0.0) or 0.0),
+            noise_shot=float(cfg.get("noise_shot", 0.0) or 0.0),
+            noise_flicker=float(cfg.get("noise_flicker", 0.0) or 0.0),
+            feature_scale=feature_scale,
+        ),
+        name=cfg.get("name", "Twin Cam"),
+        daemon=True,
+    )
+    log.info("twincam shows %s (%s) along %s at stage %.1f deg",
+             camera.config.scene.structure, camera.config.scene.normal,
+             camera.config.scene.azimuth, camera.config.scene.azimuth_zero_deg)
+    return camera, _to_rgb, screen.height_px, screen.width_px
 
 
 def build_compressor(camera, camera_queue, frame_processing, height: int, width: int) -> VideoCompressor:
