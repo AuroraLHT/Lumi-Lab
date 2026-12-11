@@ -30,18 +30,25 @@ with `get_target_name_by_id` now; slots change when targets are swapped.
 4. **Laser test**, if `list_laser_tests` shows none `today` (`reference/laser.md`): the
    excimer ON (with the person's OK), `begin_laser_test` → the person says yes and you
    `fire_laser_test` (task ok), or they fire it themselves → `confirm_laser_test` with the
-   meter's average. Then **excimer `laser_standby`** until step 11.
+   meter's average. Then **excimer `laser_standby`** until step 11, if
+   `chamber_state.excimer.control` is yours; if it is not, read the excimer's mode back,
+   write it down, and leave it (moving control is the person's call, SKILL.md §2).
 5. **Gas:** ask the person: heat in gas or in vacuum, which gas, what pressure. For gas:
    `set_pressure_control(on: true)`, then `set_pressure_setpoint` with `wait: true`, then
    `get_current_pressure` within 10% (SKILL.md §2). Before heating, not after.
 
 ## Heating and alignment
 
-6. **Heat:** `initiate_heating_laser` (read `chamber_state.heater` back: key, start and
-   threshold on), then `to_temperature` to the first layer's temperature at the
+6. **Heat:** if the heater is already on when you get here (key, start and threshold
+   on in `chamber_state.heater`), do not initiate it again: write down the temperature
+   and atmosphere you found and tell the person before going on (step 5 should have come
+   first). Otherwise `initiate_heating_laser` (read `chamber_state.heater` back: key,
+   start and threshold on). Then `to_temperature` to the first layer's temperature at the
    substrate's ramp rate (SKILL.md §1), `wait: false`. Excimer stays in standby.
 7. **RHEED alignment on the ramp:** once the temperature is above 350 °C,
-   `procedures/rheed-azimuth-alignment.md`, gates A–H in order. Then `rheed_standby` if
+   `procedures/rheed-azimuth-alignment.md`, gates A–H in order. If the setpoint is
+   reached before gate H, carry on with the gates at temperature (no need to hold the
+   ramp). Then `rheed_standby` if
    the first fire is more than ~5 min away. (Skipped while the RHEED is down for
    maintenance: say so in the report.)
 8. **At temperature:** poll `get_current_temperature` until within 10 °C of the

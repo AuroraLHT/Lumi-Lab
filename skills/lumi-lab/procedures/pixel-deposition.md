@@ -23,15 +23,17 @@ aligned by `auto_align_center_mask` rather than by a person.
 3. **Pre-ablation amounts:** `list_target_preablation` for the target; not listed → ask
    the person and `set_target_preablation`. Never an amount from memory.
 4. **Laser test** if none `today`, as in `film-deposition.md` step 4. Then excimer
-   `laser_standby` until step 12.
+   `laser_standby` until step 12 (only if its control is yours; otherwise read it back,
+   as in `film-deposition.md` step 4).
 5. **Gas:** ask the person (gas or vacuum, which gas, what pressure). For gas:
    `set_pressure_control(on: true)`, `set_pressure_setpoint` with `wait: true`,
    `get_current_pressure` within 10% (SKILL.md §2).
 
 ## Heating, RHEED and the mask
 
-6. **Heat:** `initiate_heating_laser` (heater key, start, threshold on in
-   `chamber_state.heater`), then `to_temperature` at the substrate's ramp rate,
+6. **Heat:** heater already on → as in `film-deposition.md` step 6. Otherwise
+   `initiate_heating_laser` (heater key, start, threshold on in
+   `chamber_state.heater`). Then `to_temperature` at the substrate's ramp rate,
    `wait: false`. Excimer stays in standby.
 7. **RHEED on the ramp:** once above 350 °C, `procedures/rheed-azimuth-alignment.md`,
    gates A–H in order (skipped while the RHEED is down for maintenance). Then

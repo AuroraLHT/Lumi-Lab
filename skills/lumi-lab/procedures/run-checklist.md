@@ -26,14 +26,16 @@ chamber reads back what the step meant (temperature, pressure, position, pulses)
 - [ ] Snapshot chamber `start` (shutter away) — id
 - [ ] Pre-ablation amounts read (list_target_preablation) for every layer's material
 - [ ] Laser test today (list_laser_tests / begin → fire → confirm) — ratio
-- [ ] Excimer to laser_standby
+- [ ] Excimer to laser_standby (control ours) / mode read back (control not ours)
 - [ ] Gas: the person said ___; pressure control on → setpoint (wait) → read back ___
 
 ## Heating and alignment
-- [ ] initiate_heating_laser; to_temperature ___ °C at ___ °C/min, wait false — task id
+- [ ] Heater found off → initiate_heating_laser (found on: told the person); to_temperature ___ °C at ___ °C/min, wait false — task id
 - [ ] Above 350 °C: RHEED alignment gates A–H (procedures/rheed-azimuth-alignment.md)
   - [ ] A sim table  - [ ] B gun/clips  - [ ] C deflection  - [ ] D θ vs θ+180
   - [ ] E coarse     - [ ] F fine       - [ ] G symmetry    - [ ] H park + snapshot
+  - [ ] rheed_spots redone at the measured incidence (gate D's number) — offsets ___
+  - [ ] zero_sample asked (new substrate): done / declined
 - [ ] rheed_standby (first fire > 5 min away)
 - [ ] At temperature (within 10 °C) — read back; snapshot chamber `heated` — id
 

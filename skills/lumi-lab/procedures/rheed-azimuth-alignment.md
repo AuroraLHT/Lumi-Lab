@@ -14,9 +14,9 @@ correction from the person. Do not reorder them from memory or from a past run.
 
 1. **The steeper side.** θ and θ+180° compared, and the steeper incidence kept (gate D).
 2. **The simulator's periodicity.** The rods sit where `rheed_spots` puts them for
-   [uvw]: each first-order rod within ~10 px of its predicted offset from the specular,
-   on both sides, and the second-order rods (where predicted) at twice that. This says
-   *which* direction the beam is along.
+   [uvw] at the measured incidence: each first-order rod within ~10 px of its predicted
+   offset from the specular, on both sides. This says *which* direction the beam is
+   along.
 3. **The simulator's on-axis symmetry.** Both first-order spots are lit, and the height
    difference of their lit spots (L−R, gate G) is near the simulator's on-axis value,
    reached from one side. This says the beam is *on* that direction, not beside it. For
@@ -44,34 +44,47 @@ so the `start` snapshot really is the start. Heating as in the growth procedure,
 ## Gate A. The simulator's prediction (no beam needed)
 
 **[hard]** Call `rheed_spots` before you name any direction; never name one from a
-table, a past run or memory. Leave `screen` out (the lab camera's geometry). Give the
-substrate's structure, `normal` = [hkl], 25 keV, and `azimuth` = the target [uvw] and
-each other in-plane high-symmetry direction you might land on (YSZ(111): `normal`
-[1,1,1], `azimuth` [1,-1,0] and [1,1,-2]). Use about 2° incidence now; redo it at the
-measured incidence in gate E.
+table, a past run or memory. Leave `screen` out (the lab camera's geometry). The
+arguments are nested, and a field in the wrong place is dropped without a warning:
+
+```json
+{"structure": {"name": "YSZ"},
+ "surface": {"normal": [1, 1, 1], "azimuth": [1, -1, 0], "azimuth_offset_deg": 0},
+ "beam": {"energy_kev": 25, "incidence_deg": 2.0}}
+```
+
+Check the answer is your surface: `normal` and `azimuth` at the top level give the
+default (001) surface instead (rods at ±128 px on the lab screen). Run it for the
+target [uvw] and each other in-plane high-symmetry direction you might land on
+(YSZ(111): [1,-1,0] and [1,1,-2]). Use about 2° incidence now; **[hard]** redo it at
+the measured incidence once gate D has measured it: which rods are in view, and where,
+changes with the incidence.
 
 Use the entries of `kind` `rod` (where the Ewald sphere crosses each rod, on the Laue
 circle). The `streak_max` entries are something else: the bulk intensity maxima along a
-streak, off the Laue circle; YSZ(111) ⟨1-10⟩ on axis has them at y 238 and 268, which is
-not an L−R. Note them separately: on a streaky pattern they can pull the lit spot.
+streak, off the Laue circle. They come and go with the incidence (YSZ(111) ⟨1-10⟩ on
+axis: one, on the left, at 2.0°; two, 30 px apart, at 2.1°; none at 2.45°), so they are
+never an L−R. Note them separately: on a streaky pattern they can pull the lit spot.
 
-Write down, per direction: the first- and second-order rod offsets from the specular
-(px), the y of the two first-order spots with `azimuth_offset_deg` 0 (their
-difference is the on-axis L−R; YSZ(111) ⟨1-10⟩: both at y 248, so 0), and
-how often the pattern repeats in angle (360° / the surface's rotational symmetry).
+Write down, per direction: the rod offsets from the specular (px) that are in view, the
+y of the two first-order rods with `azimuth_offset_deg` 0 (their difference is the
+on-axis L−R; for YSZ(111) ⟨1-10⟩ they are level at every incidence, so 0), and how often
+the pattern repeats in angle (360° / the surface's rotational symmetry). Use offsets
+and differences, never absolute heights: every y moves with the incidence (YSZ(111)
+⟨1-10⟩ first-order rods: y 237 at 2.0°, 248 at 2.1°, 281 at 2.45°).
 
 For orientation only (the simulator's answer is the one you use):
 
-| surface | beam along | first-order rods | second-order rods | repeats every |
-|---|---|---|---|---|
-| YSZ(111) | ⟨1-10⟩ | ±105 px | ±210 px | 60° |
-| YSZ(111) | ⟨11-2⟩ | none in view | — | 60° |
-| SrTiO3(001) | ⟨100⟩ | ±84 px | — | 90° |
-| SrTiO3(001) | ⟨110⟩ | ±119 px | — | 90° |
+| surface | beam along | rods in view on axis (2.0–2.5°) | repeats every |
+|---|---|---|---|
+| YSZ(111) | ⟨1-10⟩ | ±105 px (±210 only off axis) | 60° |
+| YSZ(111) | ⟨11-2⟩ | ±181 px from ~2.3°, near the shadow edge; none at 2.0–2.1° | 60° |
+| SrTiO3(001) | ⟨100⟩ | ±84 px | 90° |
+| SrTiO3(001) | ⟨110⟩ | ±119 px | 90° |
 
-On ITO-YSZ-02 weak spots at ±181 px were taken for ⟨11-2⟩ rods from an older version of
-this table. The simulator has none there; ⟨1-10⟩ was 30° away. Spots at a spacing the
-simulator does not predict are not a direction.
+On ITO-YSZ-02 weak spots at ±181 px were taken for the target; ⟨1-10⟩ was 30° away. What
+tells the directions apart is the first-order offset at the measured incidence (±105
+against ±181), not whether a pattern shows at all.
 
 **Exit:** a table of predicted offsets and on-axis L−R per direction, from `rheed_spots`.
 
@@ -83,6 +96,10 @@ simulator does not predict are not a direction.
    says "something is there" without pulling an image at every step.
    **[hard]** Read a box about 2 s after each deflection or rotation move: the first
    sample after it is often from before (a false 51 where the settled value was 152).
+   **[hard]** Check the newest sample's `time` is after your move. If it is not, the
+   integrator has stalled (it stops ~2 s after a box is drawn while nothing is
+   streaming it, e.g. with the Deck closed): say so, and judge from images instead
+   (sum of the stretched-back counts in the same box, "Measuring spots").
 3. **Clear the clips.** The sample is held by clips, and at some stage angles one sits in
    the beam path (on the lab holder ~0–45° and 180–225°; it depends on the mounting). If
    the presence box and `rheed.camera.image` show no diffraction (only the band near the
@@ -161,7 +178,8 @@ from 80.5° +37 to +57).
 
 Judge by **rod positions**, not brightness (Asymmetry, below). Off-axis, the lit spot on
 each first-order rod slides along its rod (y) as the angle changes, in opposite
-directions on the two sides (about 40–80 px per degree). Measure each side's lit-spot
+directions on the two sides (near the axis, ~100–140 px per degree at 2–2.5°
+incidence in the simulator; 40–80 px per degree further out on ITO-YSZ-01). Measure each side's lit-spot
 **centroid** ("Measuring spots") and take **L−R** = left centroid y − right centroid y.
 Through the azimuth, L−R passes the simulator's on-axis value (gate A; 0 for YSZ(111)
 ⟨1-10⟩). Read that value with `azimuth_offset_deg` 0: a simulation just off the axis
@@ -192,10 +210,11 @@ fails, do not park there: back to gate F (or D), or stop and ask.
 incidence (px below the edge) and the side kept, measured vs predicted rod offsets, L−R
 and the simulator's on-axis L−R, both peaks, the deflection, anything odd. Read
 temperature and pressure back. Show the person and let them accept, nudge (±0.25°, from
-the same side) or re-tune the beam. Then `rheed_standby` if the first fire is more than
-~5 min away.
+the same side) or re-tune the beam. For a new substrate, ask whether to
+`chamber.pld.zero_sample` here (SKILL.md §3 "Sample zero"; where 0° goes is the
+person's call). Then `rheed_standby` if the first fire is more than ~5 min away.
 
-**Exit:** the snapshot id, and the person's answer.
+**Exit:** the snapshot id, the person's answer, and zero_sample done or declined.
 
 ## Pitfalls
 
@@ -223,8 +242,12 @@ the same side) or re-tune the beam. Then `rheed_standby` if the first fire is mo
 
 ## Measuring spots from the frames
 
-`rheed.camera.image` saves each frame as a PNG (path in the tool output). A short script
-is enough (numpy, scipy, PIL; run it with the Lumi-Lab `.venv` python):
+`rheed.camera.image` saves each frame as an 8-bit PNG (path in the tool output),
+**stretched per frame**: black and white are that frame's own minimum and maximum, given
+in the tool's text ("pixel values 7..4095"). **[hard]** Stretch it back to counts before
+comparing frames (brightness, deflection, peaks): counts = low + png / 255 × (high −
+low). Without it, every frame's brightest pixel reads 255. A short script is enough
+(numpy, scipy, PIL; run it with the Lumi-Lab `.venv` python):
 
 1. Signal = the frame blurred lightly (σ ≈ 2 px) minus heavily (σ ≈ 40 px, the
    background).
@@ -243,6 +266,7 @@ is enough (numpy, scipy, PIL; run it with the Lumi-Lab `.venv` python):
 ```python
 import numpy as np; from PIL import Image; from scipy.ndimage import gaussian_filter
 a = np.array(Image.open(path)).astype(float); a = a.mean(2) if a.ndim == 3 else a
+a = low + a / 255 * (high - low)          # "pixel values low..high" from the tool's text
 sig = gaussian_filter(a, 2) - gaussian_filter(a, 40)
 def rod_offset(pred, spec_x, top=150, win=25):          # periodicity
     prof = sig[top:].clip(0).sum(0); x0 = spec_x + pred
@@ -250,13 +274,14 @@ def rod_offset(pred, spec_x, top=150, win=25):          # periodicity
 def centroid(x, top=150):                                # symmetry
     m = sig[top:, x - 8:x + 8].max(1); w = np.clip(m - 0.5 * m.max(), 0, None)
     return (w * np.arange(top, top + len(m))).sum() / w.sum(), m.max()
-print("offsets", [rod_offset(o, spec_x) for o in (-210, -105, 105, 210)])  # YSZ(111) <1-10>
+print("offsets", [rod_offset(o, spec_x) for o in (-105, 105)])  # YSZ(111) <1-10>, on axis
 (yl, pl), (yr, pr) = centroid(spec_x - 105), centroid(spec_x + 105)
 print(f"L-R {yl - yr:+.1f}  peaks {pl:.0f}/{pr:.0f}")
 ```
 
-`top` is a row below the shadow edge; ±105 and ±210 are gate A's predicted offsets, and
-`spec_x` is the measured specular column. Compare L−R with the simulator's on-axis
+`top` is a row below the shadow edge; ±105 are gate A's predicted offsets (add any other
+rods it puts in view, e.g. ±210 off axis), and
+`spec_x` is the measured specular column; `low`, `high` from the tool's text. Compare L−R with the simulator's on-axis
 value, not with 0.
 
 ## Past runs (records, not starting points)
@@ -267,4 +292,5 @@ mounting's scan from these.
 | run | direction | kept side | parked | L−R (peaks) | deflection |
 | --- | --- | --- | --- | --- | --- |
 | ITO-YSZ-01 (2026-12-09) | YSZ(111) ⟨1-10⟩ | 240° side (~2.5°; 60° side ~0.65°) | 234.4° | +1.7 (114/117) | X −54, Y 218 |
-| ITO-YSZ-02 (2026-12-10) | YSZ(111) ⟨1-10⟩ | 81° side (~2.4°; 261.8° ~0.9°) | 81.48° | −31 (184/183), against −30 from the `streak_max` entries; on the rod crossings (0) ~0.2° off, on the streak maxima on axis: undecided | X −54, Y 218 |
+| ITO-YSZ-02 (2026-12-10) | YSZ(111) ⟨1-10⟩ | 81° side (~2.4°; 261.8° ~0.9°) | 81.48° | −31 (184/183), against −30 from the `streak_max` entries (which the simulator does not give at 2.4°); on the rod crossings (0), ~0.2° off | X −54, Y 218 |
+| Twin rehearsal (2026-12-11) | YSZ(111) ⟨1-10⟩, hidden mounting | 27° side (~2.45°; 195° ~0.8°) | 27.40° (hidden 27.3°) | +2.2 (1871/2892) | X −58, Y 228 |

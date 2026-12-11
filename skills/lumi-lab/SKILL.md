@@ -20,6 +20,10 @@ with these files, these files win; tell the person about the disagreement.
 Where this skill gives no number or rule for something, treat it as unknown: ask the
 person, do not guess.
 
+**[hard]** Never call a tool to find out its arguments. Read its description and input
+schema in the tool list. A field the tool does not know is dropped without a warning,
+so a probe like `register_substrate {"x": 1}` really registers an empty substrate.
+
 Rules are marked **[hard]** (never break it, stop and ask instead) or **[thumb]** (the
 usual choice; deviate if you say why).
 
@@ -301,6 +305,11 @@ The chamber camera only sees the sample when the carousel is at Clear or Monitor
 any other slot the target is in the way. Check `get_current_target` before a chamber
 snapshot or any visual check; if it is at a target, the picture shows the target, not
 the sample (during a deposition that is expected: say so in the `note`).
+
+A snapshot that fails (e.g. "the camera has no frame available"): try once more after
+~5 s, then write it in the progress file as failed, with the error, and tell the person.
+It does not stop the run by itself, unless the camera is the RHEED during a deposition
+(§4).
 
 When the RHEED is down for maintenance, skip every RHEED snapshot and the RHEED pattern
 checks, and record without it (`reference/equipment.md`).
