@@ -31,6 +31,7 @@ Contents:
 13. [What it leaves out](#13-what-it-leaves-out)
 14. [References](#14-references)
 15. [Code map](#15-code-map)
+16. [The twin's RHEED camera](#16-the-twins-rheed-camera)
 
 ---
 
@@ -885,3 +886,66 @@ Cited from memory. Check volume and page numbers before quoting them.
 
 The tests in `tests/rheedsim/` check the geometry against the closed forms above: the
 Laue circle, streak spacing, the specular spot, the wavelength and the Bragg peaks.
+
+## 16. The twin's RHEED camera
+
+`nodes/rheed.py --src twincam` (`lumi.rheed.twin_camera`) is a RHEED camera for a
+pld-service twin that renders this simulator's pattern from the chamber's live state, so
+the azimuth alignment (`skills/lumi-lab/procedures/rheed-azimuth-alignment.md`) can be
+rehearsed end to end: clearing the clips, the deflection search, θ against θ+180°, the
+coarse and fine scans, the rod spacing against `rheed_spots`, and the left/right
+symmetry. The node reads `chamber_state` off the chamber node every
+`[rheed.twincam] poll_s` (0.2 s). Everything else on the node (video, frames,
+integrator, recording) sees an ordinary 12-bit 540 × 720 camera at 30 fps.
+
+What the state does to the picture (`[rheed.twincam]`, defaults the ITO-YSZ-01
+mounting):
+
+| From the state | Model |
+|---|---|
+| Stage angle (raw: `sample_angle` + `sample_zero`) | Azimuth offset = `azimuth_sense`·(angle − `azimuth_zero_deg`) (mod 360; −1, as the lab stage turns: L−R falls as the angle rises) about `azimuth` [uvw] of the `normal` (hkl) surface, through `backlash_deg` of play (an angle reached from below and from above differs by it) |
+| Stage angle | Incidence = `incidence_deg` + `tilt_deg`·cos(angle − `tilt_phase_deg`), ≥ `min_incidence_deg`: 0.9° at 60°, 2.5° at 240° by default, so the specular sits ~67 or ~187 px under the shadow edge |
+| Stage angle | No pattern inside the `clips` ranges (0–45°, 180–225°) |
+| Deflection X/Y read-back | Pattern brightness × a Gaussian around (`deflection_x_ma`, `deflection_y_ma`) = (−54, 218) mA, σ 3 mA in X and 5 mA in Y (gone at Y ±15 mA; X −61 gives ~4 %); the pattern moves 0.5 px per mA off centre. A coil switched off is 0 mA |
+| Filament, HV, emission | Dark with the filament or HV off (or HV under `min_kv`); brightness ∝ emission (`GunBeam`): the brightest point is `peak_counts` (6000) at `gun_reference_ua` (10 µA), so it saturates at the 4095 clip near the operating point and is ~900 counts at a 1.5 µA standby. The energy is the HV read-back |
+| Focus read-back | Blur √(`blur_px`² + (`defocus_px_per_ma`·Δ)²) from `focus_ma` (476 mA), up to `max_blur_px`; the blur spreads the counts, so a defocused peak is dimmer |
+| Camera gain, exposure | As `--src simcam` (`apply_camera_config`), then read/shot/flicker noise and the 12-bit clip |
+
+With the gun on there is always a dim band along the shadow edge (`band_counts`, the
+holder and the sample's edge), also when a clip or the deflection takes the pattern away.
+`--sim-frame sto|ysz` shows that frame's surface and screen origin instead of
+`[rheed.twincam]`'s; the simulation node needs the same `--sim-frame` (or none) so that
+`rheed_spots` uses the same screen. The angle to find is `azimuth_zero_deg`: change it
+(and the clips, tilt phase and deflection centre) between rehearsals, so the agent cannot
+know it.
+
+Rendering: each view is quantised (0.1° azimuth, 0.05° incidence, 0.5 keV, 0.5 px blur,
+1 px shift) and rendered once in a background thread at half size (`render_scale` 2,
+~0.1 s; ~0.3 s at full size) and scaled up with the origin placed so spots land where
+the full-size screen puts them (within 2 px of `rheed_spots`, tested). The last
+`cache_size` patterns are kept. A frame never waits: it shows the newest render there
+is, so a new angle shows a frame or a few after the state arrives.
+
+What it leaves out:
+
+- Everything in §13: no Kikuchi lines or bands, no refraction (real spots sit 10–30 px
+  lower), kinematic intensities (the ±1 rods are often brighter than the specular; the
+  rocking curve with incidence is only qualitative), no inelastic background beyond a
+  diffuse glow.
+- The deflection only dims and shifts the pattern; on the chamber it also tilts the beam
+  (changes the incidence) and walks it across the sample's edge.
+- No beam footprint: the whole sample diffracts at every angle, so a wobble only changes
+  the incidence, never loses the beam off an irregular piece.
+- Clips are hard edges; the holder, the screen's phosphor and the camera's lens are not
+  modelled beyond the band, the blur and the noise.
+- The stand-in pld-service of `scripts/start_simulation.sh --rheed-src twincam` has no
+  gun: there the beam is always on and aligned, and only the stage matters.
+
+Against the REA twin (never `pld-service --hardware`): with `rea-twin --tcp
+127.0.0.1:5003` and `pld-service --twin 127.0.0.1:5003` up, start a pascal node on the
+twin pld-service and the rheed node with `--src twincam`, e.g.
+`scripts/start_instrument_host.sh --host <broker> --user .. --password .. --src path
+--log <scratch folder> --rheed-src twincam`. Not on the production broker while the lab's
+instrument host is connected to it: two pascal or rheed nodes on one broker take turns
+answering.
+

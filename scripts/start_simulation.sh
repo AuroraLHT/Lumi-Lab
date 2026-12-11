@@ -17,11 +17,18 @@
 #                               [--with-auth] [--with-experiment] [--keep-database]
 #                               [--no-reset-broker] [--chamber-speed N]
 #                               [--experiment-speed N] [--substrate sto|ysz]
-#                               [--use-legacy-mi-mode]
+#                               [--rheed-src simcam|twincam] [--use-legacy-mi-mode]
 #
 # --substrate picks what the simulated RHEED camera shows: a real lab frame of
 # SrTiO3(001) along [100] (sto, the default) or YSZ(111) along [1-10] (ysz). The
 # simulation node is told too, so a simulated pattern lines up with the feed.
+#
+# --rheed-src twincam renders the RHEED camera with the simulator from the chamber's
+# state instead of showing a still frame: the stage angle turns the sample, with clips,
+# wobble and backlash ([rheed.twincam]). The stand-in pld-service has no gun, so the
+# beam is always on and aligned there; the gun and the deflection need the REA twin
+# (docs/RHEED_SIMULATION.md §16). With --substrate it shows that frame's surface
+# (mounted at [rheed.twincam] azimuth_zero_deg); without, [rheed.twincam]'s.
 #
 # --chamber-speed compresses the chamber's own clock. --experiment-speed compresses the
 # experiment node's wall-clock warm-up pacing, which the chamber's clock cannot reach --
@@ -67,6 +74,8 @@ RESET_BROKER=1
 CHAMBER_SPEED=
 EXPERIMENT_SPEED=
 SUBSTRATE=sto
+SUBSTRATE_GIVEN=0
+RHEED_SRC=simcam
 LEGACY_MI=0
 
 while [[ $# -gt 0 ]]; do
@@ -83,11 +92,17 @@ while [[ $# -gt 0 ]]; do
         --use-legacy-mi-mode) LEGACY_MI=1; shift ;;
         --substrate)
             case "${2:-}" in
-                sto|ysz) SUBSTRATE="$2" ;;
+                sto|ysz) SUBSTRATE="$2"; SUBSTRATE_GIVEN=1 ;;
                 *) echo "--substrate must be sto or ysz (got '${2:-}')" >&2; exit 1 ;;
             esac
             shift 2 ;;
-        -h|--help) sed -n '3,35p' "${BASH_SOURCE[0]}"; exit 0 ;;
+        --rheed-src)
+            case "${2:-}" in
+                simcam|twincam) RHEED_SRC="$2" ;;
+                *) echo "--rheed-src must be simcam or twincam (got '${2:-}')" >&2; exit 1 ;;
+            esac
+            shift 2 ;;
+        -h|--help) sed -n '3,42p' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 1 ;;
     esac
 done
@@ -285,12 +300,25 @@ start_node pascal "${PASCAL_ARGS[@]}"
 # The simulated camera shows a real lab frame (--substrate), and the simulation node
 # is told which, so its default screen puts the shadow edge where that frame has it.
 # Its oscillations follow the stand-in's deposition (pulses with the shutter open).
-start_node rheed  --host "$RABBITMQ_HOST" --src simcam --sim-frame "$SUBSTRATE" --follow-growth
+# twincam instead renders it from the chamber's state; the simulation node gets the
+# same --sim-frame (or none), so both use one screen.
+SIM_FRAME_ARGS=(--sim-frame "$SUBSTRATE")
+if [[ "$RHEED_SRC" == "twincam" ]]; then
+    if ! "$PYTHON" -c "import gemmi" 2>/dev/null; then
+        echo "--rheed-src twincam needs the RHEED simulator -- uv sync --inexact --extra rheedsim" >&2
+        exit 1
+    fi
+    # --substrate: that frame's surface and screen origin; without, [rheed.twincam]'s.
+    [[ $SUBSTRATE_GIVEN -eq 1 ]] || SIM_FRAME_ARGS=()
+    start_node rheed  --host "$RABBITMQ_HOST" --src twincam "${SIM_FRAME_ARGS[@]}" --follow-growth
+else
+    start_node rheed  --host "$RABBITMQ_HOST" --src simcam --sim-frame "$SUBSTRATE" --follow-growth
+fi
 
 # RHEED pattern simulation: no hardware, so it always runs when its extra is there.
 SIMULATION_SKIPPED=""
 if "$PYTHON" -c "import gemmi" 2>/dev/null; then
-    start_node simulation --host "$RABBITMQ_HOST" --sim-frame "$SUBSTRATE"
+    start_node simulation --host "$RABBITMQ_HOST" "${SIM_FRAME_ARGS[@]}"
 else
     SIMULATION_SKIPPED="  simulation skipped (uv sync --extra rheedsim)"
 fi
@@ -359,10 +387,14 @@ done
 [[ -n "$SIMULATION_SKIPPED" ]] && echo "$SIMULATION_SKIPPED"
 echo
 echo "API on http://localhost:8000 -- $AUTH_NOTE"
-case "$SUBSTRATE" in
-    sto) echo "RHEED camera shows SrTiO3(001) along [100] (--substrate ysz for YSZ(111))" ;;
-    ysz) echo "RHEED camera shows YSZ(111) along [1-10] (--substrate sto for SrTiO3(001))" ;;
-esac
+if [[ "$RHEED_SRC" == "twincam" ]]; then
+    echo "RHEED camera renders the twin's pattern ([rheed.twincam]; turn the stage to find the azimuth)"
+else
+    case "$SUBSTRATE" in
+        sto) echo "RHEED camera shows SrTiO3(001) along [100] (--substrate ysz for YSZ(111))" ;;
+        ysz) echo "RHEED camera shows YSZ(111) along [1-10] (--substrate sto for SrTiO3(001))" ;;
+    esac
+fi
 echo "logs in $LOG_DIR"
 echo
 echo "to make the chamber actually do something, run a growth alongside this:"

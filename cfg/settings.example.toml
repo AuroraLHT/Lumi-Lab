@@ -173,6 +173,81 @@ noise_read = 3
 noise_shot = 1
 noise_flicker = 0.005
 
+# `nodes/rheed.py --src twincam`: the RHEED simulator's pattern for the chamber's live
+# state, read off the chamber node every poll_s -- for rehearsing the azimuth
+# alignment (skills/lumi-lab/procedures/rheed-azimuth-alignment.md) on a pld-service
+# twin. The screen is [simulation.rheed.screen], so rheed_spots' rod offsets match.
+# Needs the rheedsim extra. Every key is optional (lumi.rheed.twin_camera.TwinScene has
+# the defaults); an unknown key is refused. Angles are the stage's raw angle (the log's
+# Substrate plus [motion] sample_zero). Defaults: the ITO-YSZ-01 mounting.
+[rheed.twincam]
+fps = 30
+name = "Twin Cam"
+idle_time = 0.0033
+queue_size = 2
+poll_s = 0.2
+# Renders are render_scale times smaller than the frame, then scaled up (~0.1 s each
+# at 2, ~0.3 s at 1); the last cache_size patterns are kept.
+render_scale = 2
+cache_size = 48
+# The substrate: the beam runs along `azimuth` [uvw] of the `normal` (hkl) surface at
+# stage angle azimuth_zero_deg -- the mounting, which the agent is to find.
+structure = "YSZ"
+normal = [1, 1, 1]
+azimuth = [1, -1, 0]
+azimuth_zero_deg = 234.4
+# -1: a rising stage angle turns the pattern as on the lab stage (the rods' L-R falls).
+azimuth_sense = -1.0
+terrace_nm = 50.0
+# Incidence = incidence_deg + tilt_deg x cos(angle - tilt_phase_deg), at least
+# min_incidence_deg: a sample not normal to the rotation axis. 0.9 deg at 60, 2.5 at 240.
+incidence_deg = 1.7
+tilt_deg = 0.8
+tilt_phase_deg = 240.0
+min_incidence_deg = 0.2
+# Stage angles [from, to] where a clip blocks the beam: no diffraction there.
+clips = [[0.0, 45.0], [180.0, 225.0]]
+# Play in the stage drive, deg: an angle approached from below and from above leaves
+# the sample this far apart (the twin's stage has none of its own).
+backlash_deg = 0.2
+# The deflection lands the beam on the sample around (x, y) mA: the pattern's
+# brightness is a Gaussian of these widths (gone at about Y +-15 mA; X -61 gives ~4 %),
+# and the pattern moves this many px per mA off the centre (x, y).
+deflection_x_ma = -54.0
+deflection_y_ma = 218.0
+deflection_sigma_x_ma = 3.0
+deflection_sigma_y_ma = 5.0
+deflection_shift_px_per_ma = [0.5, 0.5]
+# Sharpest at focus_ma (blur_px); each mA away adds defocus_px_per_ma, up to max_blur_px
+# (also with the focus off).
+focus_ma = 476.0
+blur_px = 1.0
+defocus_px_per_ma = 0.03
+max_blur_px = 6.0
+# The gun: the energy is the HV read-back (energy_kev without one), no beam below
+# min_kv. The pattern's brightest point is peak_counts at gun_reference_ua of emission
+# (with the emission's share of it), so the specular saturates near the operating point.
+energy_kev = 25.0
+min_kv = 5.0
+gun_reference_ua = 10.0
+peak_counts = 6000.0
+# The pattern's diffuse glow (relative to its brightest point); no direct beam (the
+# holder blocks it). With the gun on, a band of band_counts along the shadow edge,
+# band_width_px half-height, also with no pattern; and the dark level.
+background = 0.1
+direct_beam = false
+band_counts = 150.0
+band_width_px = 20.0
+dark_counts = 4.0
+# As [rheed.simcam]: gain/exposure scale the frame, then noise, then the 12-bit clip.
+exposure_time = 60000
+gain = 200
+gamma = 1.0
+max_intensity = 4095
+noise_read = 3
+noise_shot = 1
+noise_flicker = 0.005
+
 [rheed.video_compressor]
 fps = 60
 frames_per_keyframe = 1
