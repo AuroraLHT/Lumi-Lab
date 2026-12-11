@@ -51,7 +51,21 @@ higher HV in energy mode for a deposition energy, and there the ratio is lower. 
 | ~23.7 kV (EGY 219.5) | 220.5 | 89.5 | 0.406 |
 
 So `begin_set_laser_power` from the 21 kV test gives ~4–5% less at the meter than asked
-for at 23–24 kV (88 mJ asked → ~84 mJ). Tell the person when the energy matters. That day
+for at 23–24 kV (88 mJ asked → ~84 mJ).
+
+Below 21 kV it goes the other way. On 2026-12-10, right after a gas refill (daily test
+at 21 kV: 210.9 mJ source, 85.0 mJ meter, ratio 0.403):
+
+| HV | source mJ | meter mJ | ratio |
+| --- | --- | --- | --- |
+| 19.23 kV (EGY 109.2) | 109.25 | 48.8 | 0.447 |
+| 19.17 kV (EGY 100.0, the floor) | 99.8 | 45.8 | 0.458 |
+
+There `begin_set_laser_power(44)` gave 48.8 mJ at the meter. With fresh gas the laser
+sits near its regulation floor (warning 25, "preset energy too low", below ~110 mJ), so
+low fluence (~1 J/cm²) is only reachable soon after a refill. The ratio is the meter
+energy over the source energy at the HV you will deposit at; when that HV is far from
+21 kV, tell the person and use the meter reading they take. Tell the person when the energy matters. That day
 the person set EGY 216.5 mJ directly instead ("typical 2 J/cm² ≈ 88 mJ at the exit");
 use the excimer energy a person gives you, and record the meter energy it gives. A second
 test point near the deposition HV (e.g. 24 kV) would close the gap; there is no tool for

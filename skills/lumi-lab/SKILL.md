@@ -8,6 +8,15 @@ description: How to run the PLD/RHEED lab through the `lumi` MCP tools safely an
 The `lumi` MCP server tells you *what each tool does*. This skill is the lab's
 judgement: what is safe, what needs a person, what a good growth looks like.
 
+**[hard] Read the live files, every time.** The copy of this skill in your context can be
+old: after a compaction the harness re-attaches the text from when the skill was first
+invoked, not the file as it is now (one agent ran two real growths on a copy a month
+old, half this length). So at the start of every run, after every compaction or summary,
+and after every skill re-sync: re-invoke the skill, or read this file and the run's
+procedure in full from disk. Then follow the procedure's numbered steps, ticking them in
+a progress file (`procedures/run-checklist.md`). Where your memory or notes disagree
+with these files, these files win; tell the person about the disagreement.
+
 Where this skill gives no number or rule for something, treat it as unknown: ask the
 person, do not guess.
 
@@ -170,7 +179,8 @@ pld-service's reason.
 
 ## 3. Growing
 
-Pick the procedure, read it, and follow it in order:
+Pick the procedure, read it in full, and follow it in order, ticking each step in your
+progress file (`procedures/run-checklist.md`):
 
 - **`procedures/film-deposition.md`**: a film over the whole substrate, one layer or a
   stack of several.
@@ -244,10 +254,10 @@ What applies to both:
   on the same places of the sample only after this. Re-zero only for a new substrate or
   when a person asks.
 - **[thumb]** Anneal and cool down in O2 for oxides.
-- **[thumb]** Long gaps: when nothing will be watched for more than ~5 minutes (between
-  layers, a long anneal, the cool-down, waiting on a person), spare the RHEED filament,
-  the excimer (`laser_standby`, §2) and the disk without ending the recording or the
-  growth:
+- Long gaps: when nothing will be watched for more than ~5 minutes (between layers, a
+  long anneal, the cool-down, waiting on a person). **[hard]** The gun goes to
+  `rheed_standby` and the excimer to `laser_standby` (§2). **[thumb]** Spare the disk
+  too, without ending the recording or the growth:
   1. Close the sample shutter if the gap is between layers. Then
      `set_storage_frame_interval` (e.g. 60–600 s) for a slow time-lapse. That is the
      default: something may still change (temperature, pressure, the pattern
@@ -321,6 +331,7 @@ Stop and ask the person when any of these happen:
 
 ## 5. Where to go next
 
+- `procedures/run-checklist.md`: the progress file to copy at the start of a run.
 - `procedures/film-deposition.md`, `procedures/pixel-deposition.md`: the growths.
 - `reference/materials.md`: the laser settings and substrates.
 - `reference/rheed.md`: reading patterns and oscillations; using the simulator.
