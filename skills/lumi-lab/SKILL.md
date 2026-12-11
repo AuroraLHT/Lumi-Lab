@@ -8,8 +8,21 @@ description: How to run the PLD/RHEED lab through the `lumi` MCP tools safely an
 The `lumi` MCP server tells you *what each tool does*. This skill is the lab's
 judgement: what is safe, what needs a person, what a good growth looks like.
 
+**[hard] Read the live files, every time.** The copy of this skill in your context can be
+old: after a compaction the harness re-attaches the text from when the skill was first
+invoked, not the file as it is now (one agent ran two real growths on a copy a month
+old, half this length). So at the start of every run, after every compaction or summary,
+and after every skill re-sync: re-invoke the skill, or read this file and the run's
+procedure in full from disk. Then follow the procedure's numbered steps, ticking them in
+a progress file (`procedures/run-checklist.md`). Where your memory or notes disagree
+with these files, these files win; tell the person about the disagreement.
+
 Where this skill gives no number or rule for something, treat it as unknown: ask the
 person, do not guess.
+
+**[hard]** Never call a tool to find out its arguments. Read its description and input
+schema in the tool list. A field the tool does not know is dropped without a warning,
+so a probe like `register_substrate {"x": 1}` really registers an empty substrate.
 
 Rules are marked **[hard]** (never break it, stop and ask instead) or **[thumb]** (the
 usual choice; deviate if you say why).
@@ -119,8 +132,10 @@ that had both there, so the filament runs no hotter than it needs to. Before a p
 can be fitted, or when a step adds nothing, a step under about 1% (emission) or 3%
 (image) is flat. If the two disagree, take one more step; at 2100 mA there is none, so
 choose between the steps it offers. A clipped image (any pixel at full scale in any of
-the frames, `rheed_clipped_px`) is not judged (the emission decides). If the readings look wrong (the emission falling, the image dark), stop and
-show the person the table. The hint sets the two side by side; it is not the decision. Keep the camera gain fixed during the search, or the intensities don't
+the frames, `rheed_clipped_px`) is not judged (the emission decides). If the readings look wrong (the emission falling, or not rising), stop and
+show the person the table. A dark image (only the band) is not wrong here: the beam may
+be off the sample or behind a clip (alignment gates B–C); it is not judged, and the
+emission decides, as for a clipped image. The hint sets the two side by side; it is not the decision. Keep the camera gain fixed during the search, or the intensities don't
 compare. Show the person the final table either way. If they want to decide themselves,
 pass `judge: "person"`: that raises a `rheed_emission` confirmation, so step up only when
 they say so and finish at the step they name. Under `--use-legacy-mi-mode` the person
@@ -170,7 +185,8 @@ pld-service's reason.
 
 ## 3. Growing
 
-Pick the procedure, read it, and follow it in order:
+Pick the procedure, read it in full, and follow it in order, ticking each step in your
+progress file (`procedures/run-checklist.md`):
 
 - **`procedures/film-deposition.md`**: a film over the whole substrate, one layer or a
   stack of several.
@@ -189,7 +205,9 @@ What applies to both:
   GUI holds control, or another MI script is running); check again once they finish.
 - **[hard]** Long-running ops (`to_temperature`, `cool_down`, `perform_preablation`,
   `perform_deposition`, `anneal`, `auto_align_center_mask`) return at once with a
-  `task_id`. Poll until `current_task` clears, then read `last_task`: check its
+  `task_id`. Poll until `current_task` clears (`system.registry.get_node` with
+  `{"equipment": "experiment"}`: its readout has `current_task` and `last_task`), then
+  read `last_task`: check its
   `task.id` is your `task_id`, and that `result.ok` is true (if not, `result.error` says
   why, and `result.aborted` that it was stopped). Then check the step **succeeded** in
   the chamber too: read the temperature or pressure back. The recipes do not stop on a failed step, so you must.
@@ -244,10 +262,10 @@ What applies to both:
   on the same places of the sample only after this. Re-zero only for a new substrate or
   when a person asks.
 - **[thumb]** Anneal and cool down in O2 for oxides.
-- **[thumb]** Long gaps: when nothing will be watched for more than ~5 minutes (between
-  layers, a long anneal, the cool-down, waiting on a person), spare the RHEED filament,
-  the excimer (`laser_standby`, §2) and the disk without ending the recording or the
-  growth:
+- Long gaps: when nothing will be watched for more than ~5 minutes (between layers, a
+  long anneal, the cool-down, waiting on a person). **[hard]** The gun goes to
+  `rheed_standby` and the excimer to `laser_standby` (§2). **[thumb]** Spare the disk
+  too, without ending the recording or the growth:
   1. Close the sample shutter if the gap is between layers. Then
      `set_storage_frame_interval` (e.g. 60–600 s) for a slow time-lapse. That is the
      default: something may still change (temperature, pressure, the pattern
@@ -292,6 +310,11 @@ any other slot the target is in the way. Check `get_current_target` before a cha
 snapshot or any visual check; if it is at a target, the picture shows the target, not
 the sample (during a deposition that is expected: say so in the `note`).
 
+A snapshot that fails (e.g. "the camera has no frame available"): try once more after
+~5 s, then write it in the progress file as failed, with the error, and tell the person.
+It does not stop the run by itself, unless the camera is the RHEED during a deposition
+(§4).
+
 When the RHEED is down for maintenance, skip every RHEED snapshot and the RHEED pattern
 checks, and record without it (`reference/equipment.md`).
 
@@ -321,6 +344,7 @@ Stop and ask the person when any of these happen:
 
 ## 5. Where to go next
 
+- `procedures/run-checklist.md`: the progress file to copy at the start of a run.
 - `procedures/film-deposition.md`, `procedures/pixel-deposition.md`: the growths.
 - `reference/materials.md`: the laser settings and substrates.
 - `reference/rheed.md`: reading patterns and oscillations; using the simulator.
