@@ -47,8 +47,9 @@ with `get_target_name_by_id` now; slots change when targets are swapped.
    substrate's ramp rate (SKILL.md §1), `wait: false`. Excimer stays in standby.
 7. **RHEED alignment on the ramp:** once the temperature is above 350 °C,
    `procedures/rheed-azimuth-alignment.md`, gates A–H in order. If the setpoint is
-   reached before gate H, carry on with the gates at temperature (no need to hold the
-   ramp). Then `rheed_standby` if
+   reached before gate H, or the chamber was already at it, do the gates at
+   temperature (no need to hold or redo the ramp). Call `to_temperature` in step 6
+   anyway, also at the present temperature: step 8 checks its task. Then `rheed_standby` if
    the first fire is more than ~5 min away. (Skipped while the RHEED is down for
    maintenance: say so in the report.)
 8. **At temperature:** poll `get_current_temperature` until within 10 °C of the

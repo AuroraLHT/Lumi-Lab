@@ -98,28 +98,38 @@ against ±181), not whether a pattern shows at all.
    sample after it is often from before (a false 51 where the settled value was 152).
    **[hard]** Check the newest sample's `time` is after your move. If it is not, the
    integrator has stalled (it stops ~2 s after a box is drawn while nothing is
-   streaming it, e.g. with the Deck closed): say so, and judge from images instead
-   (sum of the stretched-back counts in the same box, "Measuring spots").
-3. **Clear the clips.** The sample is held by clips, and at some stage angles one sits in
-   the beam path (on the lab holder ~0–45° and 180–225°; it depends on the mounting). If
-   the presence box and `rheed.camera.image` show no diffraction (only the band near the
-   top: shadow edge, holder), `rotate_sample_by` about 15° at a time until it appears.
-   **Snapshot: RHEED `other`** at the first angle where it shows, note = stage angle and
-   what is visible.
+   streaming it, e.g. with the Deck closed; fixed by Lumi-Lab PR #50): say so, and judge
+   from images instead (sum of the stretched-back counts in the same box, "Measuring
+   spots"). A new box does not restart it.
+3. **A quick look past the clips.** The sample is held by clips, and at some stage
+   angles one sits in the beam path (on the lab holder ~0–45° and 180–225°; it depends
+   on the mounting). If there is no diffraction (only the band near the top: shadow edge,
+   holder), look at three more angles, 90° apart (`rotate_sample_by(90)`). Not a full
+   turn yet: a beam deflected off the sample is dark at every angle, and gate C is the
+   cheaper search.
+   **Snapshot: RHEED `other`** at the first angle where diffraction shows, note = stage
+   angle and what is visible.
 
-**Exit:** diffraction visible at a recorded stage angle (or gate C finds it).
+**Exit:** diffraction visible at a recorded stage angle, or four dark angles recorded
+(then gate C).
 
 ## Gate C. Deflection search
 
-From the lab values (X −61, Y 223 mA) step Y, then X, by 5–10 mA within ±20 mA
-(`set_rheed_deflection`), and keep the setting with the highest presence mean. Once a
-spot shows, draw a small box on the specular and maximise that instead. The Y window is
-narrow (lost at ±15 mA); X matters too (ITO-YSZ-01: X −61 → −51 took the specular box
-from ~150 to ~2400). Try a few stage angles if the first shows nothing.
+The beam lands on the sample only inside a narrow window in **both** X and Y (lost at
+about ±15 mA in Y, less in X), so a search along one axis at a time finds nothing when
+the other is off too. If diffraction already shows, step Y, then X, by 5 mA within
+±20 mA of where you are (`set_rheed_deflection`) and keep the brightest. If nothing
+shows: a **grid**, X −71 to −51 and Y 213 to 233 mA in 5 mA steps (25 settings, one
+image each, ~2 s after each move), at two stage angles 90° apart from gate B. Keep the
+setting with the most counts in the presence box, then refine by 2–3 mA. Once a spot
+shows, maximise a small box on the specular instead. ITO-YSZ-01 needed X −61 → −51 (the
+specular box ~150 → ~2400).
 
-If nothing shows after a full 360° turn and this search, it is not a clip: record that
-(snapshot `other`, the angles and deflections tried) and ask the person to set the RHEED
-gun screws back to the marks they made for a well-aligned beam; wait.
+Still dark: now **clear the clips**: with the best grid setting, `rotate_sample_by`
+about 15° at a time through a full turn. If nothing shows after the full turn, it is
+not a clip: record that (snapshot `other`, the angles and deflections tried) and ask the
+person to set the RHEED gun screws back to the marks they made for a well-aligned beam;
+wait.
 
 **Exit:** the deflection X/Y in use, and the specular box's mean.
 
@@ -128,9 +138,13 @@ gun screws back to the marks they made for a well-aligned beam; wait.
 **[hard]** Before any scan, even when a pattern already shows. A sample not quite normal
 to the rotation axis tilts the beam's incidence one way at θ and the other at θ+180°.
 
-Estimate the incidence from how far the specular sits below the shadow edge (in the lab
-geometry about 224 px ≈ 3°, roughly linear; ~166 px ≈ 2.2° was a good beam).
-`rotate_sample_by(180)`, measure again, and keep the steeper side for every later gate.
+Estimate the incidence from how far the specular sits below the shadow edge (the top
+of the bright band, as seen; in the lab geometry about 224 px ≈ 3°, roughly linear;
+~166 px ≈ 2.2° was a good beam). Measure from the same line every time: the comparison
+is what counts. `rotate_sample_by(180)`, measure again, and keep the steeper side for
+every later gate. The incidence changes smoothly with the angle on a tilted piece, so in
+gate E prefer, of the target's equivalent azimuths (one per period), the one with the
+steepest incidence, and note its own θ+180°.
 If the specular shows over only part of the turn (Wobble, below), compare θ+180 for the
 part that shows. The in-plane rods repeat with the surface's rotational symmetry, so
 +180° is an equivalent azimuth for 2-, 4- and 6-fold surfaces (for 3-fold, e.g.
@@ -144,9 +158,9 @@ ITO-YSZ-02 skipped this and parked at ~0.9° incidence with one side lit (156 ag
 ## Gate E. Coarse scan over a full period
 
 **[hard]** For a new mounting, scan from scratch; do not start from a past run's angle
-(the angle depends on how that piece was mounted). Cover at least one full repeat period
-(60° for YSZ(111); at least 120° in total), 10° steps, ≤ 5° where rods are expected, one
-image per step after the move (Pitfalls). At each angle measure the rods' x offsets from
+(the angle depends on how that piece was mounted). Cover at least 120° on the side kept
+(two periods for YSZ(111): the clips may hide one), in 5° steps, one image per step
+after the move (Pitfalls). At each angle measure the rods' x offsets from
 the specular ("Measuring spots", below) and set them beside gate A's table: which
 direction, if any, do they match? Redo `rheed_spots` at the measured incidence.
 
@@ -253,15 +267,18 @@ low). Without it, every frame's brightest pixel reads 255. A short script is eno
    background).
 2. **Rod positions (periodicity, gates E and H).** Sum the signal down each column
    below the shadow edge; the rods are the peaks of that profile. Take the peak nearest
-   each predicted x (±25 px) and its offset from the specular's x. Measure the
-   specular's x (the brightest spot on the mirror line): the sample height moves the
-   whole pattern, so `rheed_spots`'s `specular_px` is only a guide. Use offsets, not
-   absolute x.
+   each predicted x (±25 px) and its offset from the specular's x. Find the specular
+   within ±40 px of `rheed_spots`'s `specular_px` x, not as the frame's brightest spot
+   (the first-order rods can be brighter); the sample height moves the whole pattern, so
+   `specular_px` is only a guide. Use offsets, not absolute x.
 3. **Symmetry (gate G).** For each first-order rod column (specular x ± the first-order
    offset, ±8 px wide), take each row's maximum, from below the shadow edge to the
    bottom. The centroid y of the rows above 50% of that column's peak is the lit spot's
    position: stable to a few px across repeated frames, even when the rods saturate.
-   L−R = left centroid − right centroid; also note each side's peak.
+   L−R = left centroid − right centroid; also note each side's peak. **L−R means
+   nothing unless both spots are lit**: each side's peak at least ~20% of the brighter
+   side's and well above the background. Otherwise write "one side unlit", not a
+   number (the centroid of noise is a number too).
 
 ```python
 import numpy as np; from PIL import Image; from scipy.ndimage import gaussian_filter
@@ -293,4 +310,3 @@ mounting's scan from these.
 | --- | --- | --- | --- | --- | --- |
 | ITO-YSZ-01 (2026-12-09) | YSZ(111) ⟨1-10⟩ | 240° side (~2.5°; 60° side ~0.65°) | 234.4° | +1.7 (114/117) | X −54, Y 218 |
 | ITO-YSZ-02 (2026-12-10) | YSZ(111) ⟨1-10⟩ | 81° side (~2.4°; 261.8° ~0.9°) | 81.48° | −31 (184/183), against −30 from the `streak_max` entries (which the simulator does not give at 2.4°); on the rod crossings (0), ~0.2° off | X −54, Y 218 |
-| Twin rehearsal (2026-12-11) | YSZ(111) ⟨1-10⟩, hidden mounting | 27° side (~2.45°; 195° ~0.8°) | 27.40° (hidden 27.3°) | +2.2 (1871/2892) | X −58, Y 228 |

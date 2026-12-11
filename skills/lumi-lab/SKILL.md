@@ -132,8 +132,10 @@ that had both there, so the filament runs no hotter than it needs to. Before a p
 can be fitted, or when a step adds nothing, a step under about 1% (emission) or 3%
 (image) is flat. If the two disagree, take one more step; at 2100 mA there is none, so
 choose between the steps it offers. A clipped image (any pixel at full scale in any of
-the frames, `rheed_clipped_px`) is not judged (the emission decides). If the readings look wrong (the emission falling, the image dark), stop and
-show the person the table. The hint sets the two side by side; it is not the decision. Keep the camera gain fixed during the search, or the intensities don't
+the frames, `rheed_clipped_px`) is not judged (the emission decides). If the readings look wrong (the emission falling, or not rising), stop and
+show the person the table. A dark image (only the band) is not wrong here: the beam may
+be off the sample or behind a clip (alignment gates B–C); it is not judged, and the
+emission decides, as for a clipped image. The hint sets the two side by side; it is not the decision. Keep the camera gain fixed during the search, or the intensities don't
 compare. Show the person the final table either way. If they want to decide themselves,
 pass `judge: "person"`: that raises a `rheed_emission` confirmation, so step up only when
 they say so and finish at the step they name. Under `--use-legacy-mi-mode` the person
@@ -203,7 +205,9 @@ What applies to both:
   GUI holds control, or another MI script is running); check again once they finish.
 - **[hard]** Long-running ops (`to_temperature`, `cool_down`, `perform_preablation`,
   `perform_deposition`, `anneal`, `auto_align_center_mask`) return at once with a
-  `task_id`. Poll until `current_task` clears, then read `last_task`: check its
+  `task_id`. Poll until `current_task` clears (`system.registry.get_node` with
+  `{"equipment": "experiment"}`: its readout has `current_task` and `last_task`), then
+  read `last_task`: check its
   `task.id` is your `task_id`, and that `result.ok` is true (if not, `result.error` says
   why, and `result.aborted` that it was stopped). Then check the step **succeeded** in
   the chamber too: read the temperature or pressure back. The recipes do not stop on a failed step, so you must.
