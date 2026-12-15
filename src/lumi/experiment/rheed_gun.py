@@ -28,7 +28,8 @@ readbacks got there:
 Between long gaps in a growth the agent or a person can put the gun in standby
 (`standby`) to spare the filament: HV, focus and deflection stay on and the filament
 comes down into `standby_min_ma`..`standby_max_ma` (1000 to 1500 mA) until the emission
-is at most `standby_emission_ua` (about 1-2 uA; the user, 2026-12-05). `resume` takes it
+is at most `standby_emission_ua` (2.6 uA: the lab gun's floor at 25 kV is about 2.5 uA from
+1300 mA down to 1000 mA, REA-Chamber 2026-12-14; the user, 2026-12-15). `resume` takes it
 back to the working current; the beam returns as the filament rises, so the ramp is the
 whole wait.
 
@@ -113,7 +114,7 @@ class RheedGunSettings:
     #: steps down to (from standby_max_ma, filament_step_ma at a time).
     standby_min_ma: float = 1000.0
     standby_max_ma: float = 1500.0
-    standby_emission_ua: float = 2.0
+    standby_emission_ua: float = 2.6
     #: A filament cools more slowly than it heats: read `emission_settle_s` after a step
     #: down, the emission is still falling. On the real gun (ITO-YSZ-01, 2026-12-09)
     #: standby went 1500 -> 1000 mA in 50 s, each step read at 3 s, and stopped at the
@@ -366,6 +367,18 @@ def emission_table(steps: list[dict]) -> str:
     return "\n".join(rows)
 
 
+def hv_lost(r: PldRheed) -> str | None:
+    """pld-service's alert when it switched the HV off itself, or None. Since REA 218e83c
+    it does so when the HV read-back stays below half its set point for 1 s (a link
+    stall had left the controller's HV off with `hv_on` still true: a black image, no
+    alert). A fault, not an operator action: the HV comes back only by a person's word.
+    `last_alert` holds only the latest alert (a later "link quiet" overwrites it): see
+    `RheedGun._hv_lost`, which also reads the `warning` events."""
+    if not r.hv_on and "HV lost" in (r.last_alert or ""):
+        return r.last_alert
+    return None
+
+
 def gun_summary(r: PldRheed) -> dict:
     """The gun as it reads now: what `rheed_on`/`rheed_off` report and record."""
     return {
@@ -375,6 +388,7 @@ def gun_summary(r: PldRheed) -> dict:
         "emission_ua": r.emission_ua,
         "focus_on": r.focus_on, "focus_ma": r.focus_readback_ma,
         "x_on": r.x_on, "x_ma": r.x_readback_ma, "y_on": r.y_on, "y_ma": r.y_readback_ma,
+        "hv_lost": hv_lost(r),
     }
 
 
@@ -407,6 +421,8 @@ class RheedGun:
         #: In standby: the working filament current to resume to, the emission there,
         #: the standby current and emission, and when it went to standby.
         self._standby: dict | None = None
+        #: When `on` last had the HV up: "HV lost" events since then are this gun's fault.
+        self._hv_on_at: float | None = None
 
     @property
     def standby_view(self) -> dict | None:
@@ -522,6 +538,7 @@ class RheedGun:
                 lambda r: r.hv_on and _close(r.hv_set_kv, s.hv_kv, 0.01)
                 and _close(r.hv_readback_kv, s.hv_kv, s.hv_tolerance_kv),
                 s.ramp_timeout_s, s.poll_s)
+            self._hv_on_at = time.time()
             where["stage"] = "emission"
             steps = [{"filament_ma": filament, **await self._reading(s)}]
             if judge != "rule":
@@ -674,9 +691,29 @@ class RheedGun:
 
     # --- standby between long gaps ------------------------------------------------
 
-    def _require_on(self, r: PldRheed, op: str) -> None:
+    async def _hv_lost(self, r: PldRheed, since: float | None) -> str | None:
+        """pld-service's "HV lost": in `last_alert`, or (overwritten there by a later
+        alert) a `warning` event since `since`; None while the HV is on."""
+        if r.hv_on:
+            return None
+        if (alert := hv_lost(r)) is not None:
+            return alert
+        if since is None:
+            return None
+        try:
+            events = await self.chamber.recent_events(limit=100)
+        except Exception:  # noqa: BLE001  (no event history: last_alert was the check)
+            return None
+        hits = [e for e in events if e.kind == "warning" and "HV lost" in e.message
+                and e.time >= since - 1.0]
+        return hits[-1].message if hits else None
+
+    async def _require_on(self, r: PldRheed, op: str, since: float | None = None) -> None:
         if (why := self._refuse(r)) is not None:
             raise RuntimeError(f"{op} refused: {why}")
+        if (alert := await self._hv_lost(r, since)) is not None:
+            raise RuntimeError(f"{op} refused: pld-service switched the HV off itself ({alert}). "
+                               "A fault: tell the person, and rheed_on only on their word")
         if not (r.filament_on and r.hv_on):
             raise RuntimeError(f"{op} refused: the gun is not on (filament "
                                f"{'on' if r.filament_on else 'off'}, HV {'on' if r.hv_on else 'off'})")
@@ -715,7 +752,7 @@ class RheedGun:
                              f"{s.standby_min_ma:g}..{s.standby_max_ma:g} mA")
         async with self._stage("rheed_standby") as where:
             r = await self._rheed()
-            self._require_on(r, "rheed_standby")
+            await self._require_on(r, "rheed_standby", self._hv_on_at)
             if self._standby is None:
                 working = {"working_ma": r.filament_set_ma, "working_emission_ua": r.emission_ua}
             else:
@@ -763,7 +800,7 @@ class RheedGun:
         async with self._stage("rheed_resume") as where:
             r = await self._rheed()
             try:
-                self._require_on(r, "rheed_resume")
+                await self._require_on(r, "rheed_resume", standby["since"])
             except RuntimeError:
                 self._standby = None  # switched off meanwhile: there is nothing to resume
                 raise

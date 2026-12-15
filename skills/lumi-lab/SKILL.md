@@ -313,6 +313,11 @@ Stop and ask the person when any of these happen:
   again" before you know whether the first one ran.
 - RHEED: the specular spot fades and does not come back, transmission spots appear, or
   rings appear (see `reference/rheed.md`).
+- RHEED HV off when nobody switched it off: `chamber_state.rheed.hv_on` false with
+  `last_alert` "HV lost ..." (pld-service cuts the HV when its read-back drops below half
+  the set point), or a black image. A fault, not an operator action: tell the person,
+  and `rheed_on` only on their word. A "RHEED link quiet" warning on its own changes
+  nothing; check the HV after it.
 - A snapshot shows something the stage should not (§3).
 
 - **[hard]** Otherwise, run the planned pulse count. Do not end a deposition early on
