@@ -317,7 +317,8 @@ Stop and ask the person when any of these happen:
   `last_alert` "HV lost ..." (pld-service cuts the HV when its read-back drops below half
   the set point), or a black image. A fault, not an operator action: tell the person,
   and `rheed_on` only on their word. A "RHEED link quiet" warning on its own changes
-  nothing; check the HV after it.
+  nothing; check the HV after it. After the HV is back, look at the pattern again and
+  redo the deflection if the beam moved (2026-12-14: Y 224 → 218 mA).
 - A snapshot shows something the stage should not (§3).
 
 - **[hard]** Otherwise, run the planned pulse count. Do not end a deposition early on

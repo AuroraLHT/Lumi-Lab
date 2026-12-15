@@ -495,8 +495,20 @@ async def test_hv_lost_is_found_in_the_events_once_a_later_alert_overwrites_last
         await rheed.resume()
 
 
+async def test_hv_on_with_no_read_back_is_a_fault_too():
+    # 2026-12-14 22:27:58, before the watchdog: hv_on true, 0 kV read back, a black image.
+    gun = StandbyGun(knee=1950)
+    rheed = RheedGun(gun, FAST)
+    await rheed.on(judge="rule")
+    await rheed.standby()
+    gun.r.hv_readback_kv = 0.0
+    with pytest.raises(RuntimeError, match="read-back 0 kV with 25 kV set"):
+        await rheed.resume()
+
+
 def test_a_stale_hv_lost_alert_is_no_fault_once_the_hv_is_on_again():
-    r = PldRheed(hv_on=True, last_alert="22:27:59 HV lost (read-back 0.1 kV with 25 kV set)")
+    r = PldRheed(hv_on=True, hv_set_kv=25.0, hv_readback_kv=25.0,
+                 last_alert="22:27:59 HV lost (read-back 0.1 kV with 25 kV set)")
     assert gun_summary(r)["hv_lost"] is None
 
 

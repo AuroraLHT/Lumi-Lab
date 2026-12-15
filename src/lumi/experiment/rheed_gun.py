@@ -376,6 +376,11 @@ def hv_lost(r: PldRheed) -> str | None:
     `RheedGun._hv_lost`, which also reads the `warning` events."""
     if not r.hv_on and "HV lost" in (r.last_alert or ""):
         return r.last_alert
+    # On, but the controller's HV is not (2026-12-14, before the watchdog: hv_on true,
+    # 0 kV read back, a black image); the watchdog takes 1 s to say so.
+    if (r.hv_on and r.hv_set_kv is not None and r.hv_set_kv >= 2.0 and not r.hv_ramping_down
+            and r.hv_readback_kv is not None and r.hv_readback_kv < 0.5 * r.hv_set_kv):
+        return f"HV read-back {r.hv_readback_kv:g} kV with {r.hv_set_kv:g} kV set"
     return None
 
 
@@ -694,10 +699,10 @@ class RheedGun:
     async def _hv_lost(self, r: PldRheed, since: float | None) -> str | None:
         """pld-service's "HV lost": in `last_alert`, or (overwritten there by a later
         alert) a `warning` event since `since`; None while the HV is on."""
-        if r.hv_on:
-            return None
         if (alert := hv_lost(r)) is not None:
             return alert
+        if r.hv_on:
+            return None
         if since is None:
             return None
         try:
