@@ -161,7 +161,9 @@ only, so the pascal node runs beside it and is what the rest of the lab reaches,
 the broker (`chamber.pld`). Start pld-service first; the pascal node writes the growth log
 into `--log` from its state, since PLD Controller is not running. Develop against the twin
 (`rea-twin --tcp 127.0.0.1:5003` and `pld-service --twin 127.0.0.1:5003`), never the real
-chamber; `pld-service --hardware` is for a person at the chamber to start.
+chamber; `pld-service --hardware` is for a person at the chamber to start. On the twin,
+`--rheed-src twincam` gives a RHEED camera that renders the simulated pattern from the
+twin's stage, gun and deflection ([docs/RHEED_SIMULATION.md §16](docs/RHEED_SIMULATION.md#16-the-twins-rheed-camera)).
 
 The old path, driving PLD Controller through MI-mode script files, is kept as a fallback
 behind `--use-legacy-mi-mode`. It has to be given to the instrument host's pascal node

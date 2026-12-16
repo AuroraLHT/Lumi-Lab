@@ -15,7 +15,7 @@
 #   scripts/start_instrument_host.sh --host BROKER [--user U] [--password P]
 #                                    [--log DIR] [--pld-address HOST:PORT]
 #                                    [--use-legacy-mi-mode --mi DIR] [--pld-config FILE]
-#                                    [--src path|sim|test] [--rheed-src pylon|webcam|simcam]
+#                                    [--src path|sim|test] [--rheed-src pylon|webcam|simcam|twincam]
 #                                    [--speed N] [--no-rheed] [--no-pascal] [--check]
 #
 #   --host        broker host (required -- it lives on the server machine)
@@ -33,7 +33,9 @@
 #   --mi          the real MI mode folder      (required with --use-legacy-mi-mode)
 #   --pld-config  PLDconfig.ini (default: the Windows path in cfg/settings.toml)
 #   --src         chamber source; 'path' is the real chamber and is the default here
-#   --rheed-src   RHEED camera source (default pylon)
+#   --rheed-src   RHEED camera source (default pylon). twincam renders the simulator's
+#                 pattern from the chamber's state ([rheed.twincam]), for a pld-service
+#                 twin; it needs the rheedsim extra
 #   --speed       simulated-time multiplier, --src sim only
 #   --check       run the preflight checks and exit without starting anything
 #
@@ -85,7 +87,7 @@ while [[ $# -gt 0 ]]; do
         --no-rheed) WITH_RHEED=0; shift ;;
         --no-pascal) WITH_PASCAL=0; shift ;;
         --check) CHECK_ONLY=1; shift ;;
-        -h|--help) sed -n '3,40p' "${BASH_SOURCE[0]}"; exit 0 ;;
+        -h|--help) sed -n '3,42p' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 1 ;;
     esac
 done
@@ -266,7 +268,14 @@ if [[ $WITH_RHEED -eq 1 ]]; then
             fi ;;
         webcam|simcam)
             warn "--rheed-src $RHEED_SRC: not the Basler camera (use pylon on the instrument)" ;;
-        *) fail "--rheed-src must be one of pylon, webcam, simcam (got '$RHEED_SRC')" ;;
+        twincam)
+            warn "--rheed-src twincam: the simulator's pattern, not the Basler camera (for a twin)"
+            if ! "$PYTHON" -c "import gemmi" 2>/dev/null; then
+                fail "twincam needs the RHEED simulator -- uv sync --inexact --extra rheedsim"
+            else
+                ok "RHEED simulator importable (twincam)"
+            fi ;;
+        *) fail "--rheed-src must be one of pylon, webcam, simcam, twincam (got '$RHEED_SRC')" ;;
     esac
 fi
 
