@@ -14,7 +14,7 @@ from typing import Union, List, Optional, Dict, Deque, Any
 from collections.abc import Callable, Awaitable
 
 import json
-from .integrator import MultiBoxIntegrator
+from .integrator import MultiBoxIntegrator, put_latest
 from .types import FFTResult
 
 @dataclass
@@ -232,7 +232,7 @@ class STFTCalculator(threading.Thread):
             # print(f"yield content with interval: {yield_time - prev_yield_time}")
 
             # before_put_time = time.time()
-            self.output_queue.put(content)
+            put_latest(self.output_queue, content)
             # after_put_time = time.time()
             # print(f"sample put to the queue with waittime of {after_put_time - before_put_time}")
             # prev_yield_time = time.time()

@@ -18,6 +18,28 @@ from .types import IntegrationResult, IntegrationCollection
 
 import json
 
+
+def put_latest(q: "queue.Queue", content) -> None:
+    """Never block a producer thread on a slow or absent consumer.
+
+    The output queue is drained only while someone streams it (the Deck, a recording).
+    With nobody streaming, a blocking put() on the full queue parked the thread for
+    good: integration stopped ~2 s after a box was drawn, and `rheed.integrator.cache`
+    went stale with the capability still reporting itself healthy (twin rehearsal,
+    2026-12-11). As for live video, the stale item is the one to discard.
+    """
+    try:
+        q.put_nowait(content)
+    except queue.Full:
+        try:
+            q.get_nowait()
+        except queue.Empty:
+            pass
+        try:
+            q.put_nowait(content)
+        except queue.Full:
+            pass
+
 @dataclass
 class MultiBoxIntegratorConfig:
     idle_time : float = None
@@ -143,7 +165,7 @@ class MultiBoxIntegrator(threading.Thread):
 
     def run(self):
         for content in self.yield_integration():
-            self.output_queue.put(content)
+            put_latest(self.output_queue, content)
             # print(content)
 
     def clear(self):

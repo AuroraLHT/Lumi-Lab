@@ -52,3 +52,25 @@ async def test_the_cache_gives_less_on_request():
     assert await times(max_points=3) == [8.0, 9.0, 10.0]
     assert await times(since=6.0) == [7.0, 8.0, 9.0, 10.0]
     assert await times(since=6.0, max_points=2) == [9.0, 10.0]
+
+
+def test_nobody_streaming_does_not_stall_the_integrator():
+    """The output queue fills when nothing streams it; integration must carry on."""
+    import threading
+    import time
+
+    frames: queue.Queue = queue.Queue()
+    integ = integrator(frames)  # output_queue_size 10
+    integ.register_bbox([0, 0, 10, 10], 1000)
+    worker = threading.Thread(target=integ.run, daemon=True)
+    worker.start()
+    for t in range(1, 41):
+        frames.put(frame(float(t)))
+        time.sleep(0.002)
+    deadline = time.time() + 5
+    while time.time() < deadline and len(integ.bboxes_integration_cache[1000]) < 40:
+        time.sleep(0.01)
+    integ._stop_event.set()
+    assert len(integ.bboxes_integration_cache[1000]) == 40
+    assert integ.output_queue.qsize() == 10  # the newest ten, the rest dropped
+    assert float(integ.output_queue.queue[-1][1]["time"]) == 40.0
