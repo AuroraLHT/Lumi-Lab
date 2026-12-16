@@ -12,7 +12,9 @@ correction from the person. Do not reorder them from memory or from a past run.
 
 **Aligned means all three, at the parked angle:**
 
-1. **The steeper side.** θ and θ+180° compared, and the steeper incidence kept (gate D).
+1. **The steepest reachable equivalent.** θ and θ+180° compared (gate D), then every
+   equivalent azimuth of the matched direction (end of gate E), and the steepest
+   incidence kept.
 2. **The simulator's periodicity.** The rods sit where `rheed_spots` puts them for
    [uvw] at the measured incidence: each first-order rod within ~10 px of its predicted
    offset from the specular, on both sides. This says *which* direction the beam is
@@ -32,7 +34,8 @@ spacing alone holds over several degrees around the axis.
   stage's in-plane angle, the log's `Substrate` column), `rheed.camera.image`, integrator
   boxes, the simulator, the decision.
 - Person, by hand: the beam screws, incidence angle, camera gain (and the gun itself
-  under `--use-legacy-mi-mode`). Stage tilt is not motorised. Call them only when
+  under `--use-legacy-mi-mode`). **[hard]** Never ask for a gain change: align with the
+  gain as you find it. Stage tilt is not motorised. Call them only when
   nothing shows after gates B and C.
 
 ## Before: the substrate and the ramp
@@ -165,7 +168,12 @@ the specular ("Measuring spots", below) and set them beside gate A's table: whic
 direction, if any, do they match? Redo `rheed_spots` at the measured incidence.
 
 Keep scanning through blank angles (Wobble): scan the full range, do not stop at the
-first blank or the first match. ITO-YSZ-02 scanned 204–254° and found no ±105 rods;
+first blank or the first match. **[hard]** When the direction is hard to find, do not
+stop to retune the beam or ask for anything (gain included): keep stepping 5° and look
+for the target's rod periodicity. The spacing tells you the direction family (on
+fcc(111), ⟨1-10⟩ and ⟨11-2⟩ differ by √3 in first-order offset), not whether you are on
+axis. Half- or third-order rods between them are a surface or film effect: do not use
+them to name the direction. ITO-YSZ-02 scanned 204–254° and found no ±105 rods;
 ⟨1-10⟩ was at 261.7°, just outside.
 
 If no angle matches the target's offsets (rods at spacings no predicted direction has,
@@ -174,7 +182,14 @@ offsets: the substrate entry, the surface or the beam may not be what you think.
 rods at exactly ½ or ⅓ of the spacing can be a reconstruction (`reference/rheed.md`);
 say so, and still ask.
 
-**Exit:** the angle (±5°) where the measured offsets match the target's, both sides.
+**[hard] Then the steepest equivalent, before gate F.** Now that the direction is known,
+list its equivalent azimuths: the matched angle + n × the period (60° for fcc(111)
+⟨1-10⟩, 90° for a 4-fold surface), and each one's +180°. At each that a clip does not
+block, measure the specular's px below the shadow edge (as in gate D), and go on with
+the steepest. Doing this after the fine scan costs a second fine scan.
+
+**Exit:** the angle (±5°) where the measured offsets match the target's, both sides;
+the px below the edge at each reachable equivalent, and the one kept.
 
 ## Gate F. Fine scan, from one side
 
@@ -184,7 +199,8 @@ come up again. Bracket in 2°, then 0.5°, then 0.2° steps. The stage moves in 
 0.1–0.2° steps: moves of 0.05° do nothing, and after a reversal the first upward steps
 only take up slack (ITO-YSZ-02: 80.8, 81.0 and 81.2° gave identical frames). The same
 nominal angle lands differently from different starts (81.1° from 80.0° gave L−R −86,
-from 80.5° +37 to +57).
+from 80.5° +37 to +57). So take a new image after every landing, and never use an L−R
+carried over from an earlier pass at the same nominal angle.
 
 **Exit:** a one-direction series of (angle from the log, L−R, both peaks).
 
@@ -201,6 +217,14 @@ already splits the spots (YSZ(111) ⟨1-10⟩ at 2.1°: 0.2° off gives y 233 an
 ≈ +27; 0.4° off ≈ +55; the sign flips with the side). ITO-YSZ-02 took −30 as the
 on-axis value from the `streak_max` entries, not the rods.
 
+**With saturated spots** (the gain stays as it is: never ask for a change), judge by
+positions only, and require at least two of these to agree: (a) L−R from the lit-spot
+centroids (rows above 50% of each column's own peak; stable when saturated); (b) the
+Kikuchi lines crossing as an X centred on the specular column; (c) optionally, a mirror
+score: the correlation of the background-subtracted frame with its mirror about the
+specular column, ±30 px around the specular masked out, which peaks on axis. Brightness
+is then only a presence test: each first-order side clearly above the background.
+
 Park at the angle of your one-direction series whose L−R is nearest the simulator's
 on-axis value, with **both** first-order spots lit. One spot dim, even at the right
 L−R, means slightly off axis or too shallow a beam (back to gate D). If the two disagree
@@ -214,10 +238,15 @@ peaks, and the simulator's rod and `streak_max` heights.
 ## Gate H. Final check and park
 
 On a fresh image at the parked angle, check all three criteria at the top of this page:
-the side from gate D, the offsets against `rheed_spots` (each within ~10 px), L−R
+the side kept (gate D, end of gate E), the offsets against `rheed_spots` (each within ~10 px), L−R
 against the simulator's on-axis value with both spots lit. Look at
 `simulate_rheed_jpeg` for [uvw] beside the camera image: the same rods at the same
-spacing, the specular on the mirror line. Do not compare brightness. If a criterion
+spacing, the specular on the mirror line. Do not compare brightness. Check where the
+first-order lit spots sit against the specular: on axis the simulator puts them level
+with each other and above the specular, by an amount that depends on the incidence.
+Refraction pulls real spots a little lower, so expect them about level with the
+specular. Right spacing with the lit spots well below the specular means off axis,
+possibly by degrees. If a criterion
 fails, do not park there: back to gate F (or D), or stop and ask.
 
 **Snapshot: RHEED `other`**, note = stage angle (from the log), the direction, the
@@ -250,7 +279,9 @@ person's call). Then `rheed_standby` if the first fire is more than ~5 min away.
   off axis or a too-shallow beam (ITO-YSZ-02: 156 against 4 at ~0.9°, 184/183 at ~2.4°).
 - **The specular can saturate** (4091 on 12 bit), and so can the first-order rods. Fine
   for the centroids; the peak's y (argmax) jumps about on saturated rods, so do not use
-  it. Ask the person to lower the gain if brightness comparisons matter.
+  it. Do not ask for a gain change: where spots are saturated, go by positions (rod
+  offsets and spacing against `rheed_spots`), not brightness. On an azimuth that is hard
+  to read, step the stage in 5° and judge by the rod periodicity.
 - Kikuchi-like arcs appear near the axis; they are not rods. Use the predicted x offsets
   to pick the rods out.
 

@@ -77,7 +77,7 @@ being asked, wait, and pass their answer on.
 | --- | --- | --- |
 | `laser_power` | sets the excimer and reads the meter at the view port | `confirm_laser_power` (their measured value) |
 | `mask_center_alignment` / `mask_center_check` | looks at the mask on the camera | `confirm_center_mask` / `confirm_mask_center` |
-| `rheed_gain` (you raise it with `begin_adjust_rheed_gain`, e.g. when `rheed_on`'s search says pixels are at full scale; the gain is theirs, never set it yourself) | judges the RHEED image | `set_rheed_gain`, `confirm_rheed_gain` |
+| `rheed_gain` (raised only by the person, from the Deck. **[hard]** Never raise it with `begin_adjust_rheed_gain`, nor ask for a gain change, even when pixels are at full scale: judge by rod positions and the emission instead. Never set the gain yourself) | judges the RHEED image | `set_rheed_gain`, `confirm_rheed_gain` |
 | `rheed_emission` | (only with `rheed_on` `judge: "person"`) says when the RHEED beam has saturated, from the filament / emission / intensity table | `rheed_emission_step_up` (one 50 mA step, only when they say up), `finish_rheed_on` (at the step they name) |
 | `pixel_check` | checks each position on the camera | `resolve_pixel_check` |
 | `fiducial_role` | tags the mask-center marker in the UI | (continues by itself) |
@@ -299,7 +299,7 @@ What applies to both:
 | --- | --- | --- |
 | `start` (sample shutter away, so the sample shows) | yes | |
 | `heated` | yes | |
-| `depo_start` (after the first pulses: about 5 s after the fire starts, not before it) | yes | yes |
+| `depo_start` (after the first pulses: about 5 s after the fire starts, not before it. `perform_deposition` moves the target first, which can take ~13 s: time it from `chamber_state.laser.pulses_fired` rising, not from the call) | yes | yes |
 | `depo_mid` (half the pulses ÷ repetition rate after starting) | | yes |
 | `depo_end` | yes | yes |
 | `cooled` | yes | |
