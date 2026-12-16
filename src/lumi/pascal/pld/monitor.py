@@ -192,7 +192,7 @@ class PldEventMonitor(threading.Thread):
                 self._stream = self.client.events()
                 for event in self._stream:
                     self.events.append(event)
-                    level = logging.WARNING if event.kind in ("interlock", "error") else logging.INFO
+                    level = logging.WARNING if event.kind in ("interlock", "error", "warning") else logging.INFO
                     log.log(level, "pld-service %s: %s", event.kind, event.message)
             except grpc.RpcError:
                 if self._stop_event.is_set():

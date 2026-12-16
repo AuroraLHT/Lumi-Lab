@@ -6,17 +6,20 @@ current rises with the filament up to a saturation point.
 
 from __future__ import annotations
 
+import time
 from dataclasses import replace
+from unittest.mock import AsyncMock
 
 import pytest
 
-from lumi.contracts.payloads.pld import PldChamberState, PldRheed
+from lumi.contracts.payloads.pld import PldChamberState, PldEvent, PldRheed
 from lumi.experiment.chamber import PldRefused
 from lumi.experiment.rheed_gun import (
     RheedGun,
     RheedGunSettings,
     emission_table,
     frame_intensity,
+    gun_summary,
     leading_digits,
     plateau_estimate,
     saturation_hint,
@@ -462,6 +465,51 @@ async def test_standby_stops_at_the_floor_and_says_the_emission_is_still_high():
     result = await rheed.standby()
     assert result["emission_steps"][-1]["filament_ma"] == 1000
     assert "still above" in result["message"]
+
+
+async def test_hv_switched_off_by_pld_service_is_a_fault_and_resume_does_not_bring_it_back():
+    # REA 218e83c: HV read-back below half the set point for 1 s -> pld-service switches the
+    # HV off, leaves the filament and says "HV lost" (2026-12-14, a 662 ms link stall).
+    gun = StandbyGun(knee=1950)
+    rheed = RheedGun(gun, FAST)
+    await rheed.on(judge="rule")
+    await rheed.standby()
+    gun.r.hv_on, gun.r.hv_readback_kv = False, 0.0
+    gun.r.last_alert = "22:27:59 HV lost (read-back 0.1 kV with 25 kV set)"
+    assert gun_summary(gun.r)["hv_lost"] == gun.r.last_alert
+    with pytest.raises(RuntimeError, match="switched the HV off itself.*person"):
+        await rheed.resume()
+    assert rheed.standby_view is None and "rheed_hv_on" not in gun.ops()[-1:]
+
+
+async def test_hv_lost_is_found_in_the_events_once_a_later_alert_overwrites_last_alert():
+    gun = StandbyGun(knee=1950)
+    rheed = RheedGun(gun, FAST)
+    await rheed.on(judge="rule")
+    await rheed.standby()
+    lost = PldEvent(time=time.time(), kind="warning",
+                    message="RHEED HV lost: read-back 0.1 kV with 25 kV set")
+    gun.recent_events = AsyncMock(return_value=[lost])
+    gun.r.hv_on, gun.r.last_alert = False, "22:28:01 link quiet (612 ms)"
+    with pytest.raises(RuntimeError, match="switched the HV off itself.*HV lost"):
+        await rheed.resume()
+
+
+async def test_hv_on_with_no_read_back_is_a_fault_too():
+    # 2026-12-14 22:27:58, before the watchdog: hv_on true, 0 kV read back, a black image.
+    gun = StandbyGun(knee=1950)
+    rheed = RheedGun(gun, FAST)
+    await rheed.on(judge="rule")
+    await rheed.standby()
+    gun.r.hv_readback_kv = 0.0
+    with pytest.raises(RuntimeError, match="read-back 0 kV with 25 kV set"):
+        await rheed.resume()
+
+
+def test_a_stale_hv_lost_alert_is_no_fault_once_the_hv_is_on_again():
+    r = PldRheed(hv_on=True, hv_set_kv=25.0, hv_readback_kv=25.0,
+                 last_alert="22:27:59 HV lost (read-back 0.1 kV with 25 kV set)")
+    assert gun_summary(r)["hv_lost"] is None
 
 
 class LaggingGun(StandbyGun):
