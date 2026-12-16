@@ -53,8 +53,8 @@ aligned by `auto_align_center_mask` rather than by a person.
     (the mask is already over the position), `num_pulse` left out. Task ok.
 14. **RHEED and recording:** `rheed_resume` if in standby. Look at `rheed.camera.image`:
     a good pattern for this position, with the rod spacing the simulator predicts for
-    the aligned direction? If not, stop and say so. Saturated: `begin_adjust_rheed_gain`
-    (the person sets and confirms it). Boxes if there is no specular box (yours or the
+    the aligned direction? If not, stop and say so. Saturated: judge by the rod positions
+    and spacing; never ask for a gain change (SKILL.md §2). Boxes if there is no specular box (yours or the
     operator's): `add_rheed_box` for the specular and a background
     (`reference/rheed.md`). Then `start_storage`; it must return `ok`. With the RHEED
     down, `save_frame`, `save_ai` and `save_integration` all `false`.
