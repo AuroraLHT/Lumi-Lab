@@ -53,3 +53,15 @@ The first ITO in Lumi. Project Lumi-ITO; substrates named `ITO-YSZ-NN`.
 Raster check afterwards (no sample exposure: shutter closed, mask at 75 mm): 4 × 300
 pulses on the ITO target at 3, 3, 10 and 3 Hz, spin and twist AUTO, 0 missed. The person
 tuned the raster pattern between trains.
+
+### ITO on YSZ(111) at half the fluence (ITO-YSZ-02, 2026-12-10, sample 60)
+
+To reduce the islands seen on ITO-YSZ-01 (AFM steps 1–1.5 nm, max 2–3 nm; Rs ~440 Ω/sq).
+As ITO-YSZ-01 except:
+
+| | |
+| --- | --- |
+| target | ITO, stored pre-ablation 222 pulses at 1 Hz |
+| laser | EGY 100 mJ (the floor) ≈ 45.8 mJ at the meter ≈ 1.04 J/cm², 3 Hz, right after a gas refill |
+| pulses | 1200 |
+| RHEED | sharp streaks within ~1 min at the substrate's ±105/±211 px (epitaxial), faint extra streaks at about ±26/±79 px, no spots or rings |
