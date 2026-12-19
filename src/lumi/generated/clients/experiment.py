@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: 3119664f367ed372
+# contract_hash: 4b802146c2eaa172
 
 """Generated clients for the experiment node."""
 
@@ -19,7 +19,7 @@ from lumi.base.mq import CapabilityClient
 from lumi.contracts.experiment import DRIVER
 from lumi.contracts.payloads.chamber import LogEntry
 from lumi.contracts.payloads.common import Ack, Empty
-from lumi.contracts.payloads.experiment import AddMeasurement, AddRheedBox, Anneal, AttachMeasurementFile, AutoAlignMaskCenter, BeginSetLaserPower, CancelTask, CancelTaskResult, CenterMaskPos, CheckLogging, CheckMiMode, ConfirmCenterMask, ConfirmLaserPower, ConfirmLaserTest, ConfirmMaskCenter, ConfirmProceed, CoolDown, CurrentSubstrateResponse, CurrentTarget, EndStorage, ExperimentId, ExperimentInfo, ExperimentList, ExperimentRecordId, ExperimentState, FinishCurrentPixel, FinishExperimentRecord, FinishRheedOn, GetSequence, GrowthId, GrowthInfo, GrowthList, LaserPowerResult, LaserPowerSet, LaserSettings, LaserTest, LaserTestList, ListExperiments, ListGrowths, ListLaserTests, ListMeasurements, ListQuery, ListRecords, ListSamples, ListSequences, ListSnapshots, ListSteps, ListSubstrates, LoggingAlive, LoggingStatus, MaskAlignResult, MaskPosition, MeasurementFileId, MeasurementFileInfo, MeasurementId, MeasurementInfo, MeasurementList, MfcQuery, MfcStatus, MiModeStatus, MotorFree, MoveMask, MoveTo, PendingStatus, PerformDeposition, PerformPreablation, PixelCheckStatus, PixelIndex, PixelMoveResult, PressureControlResult, PressureReading, ProjectId, ProjectInfo, ProjectList, PumpStatus, RecordId, RecordInfo, RecordList, RegisterProject, RegisterSubstrate, RemoveRheedBox, ReopenPosition, ReopenResult, ResolvePixelCheck, ResumeSubstrate, RetireExperiment, RetireGrowth, RetireMeasurement, RetireMeasurementFile, RetireProject, RetireRecord, RetireSnapshot, RetireSubstrate, RheedBoxResult, RheedGunResult, RheedOn, RheedStandby, RunSequence, SampleAngle, SampleDetail, SampleId, SampleInfo, SampleList, SaveSequence, SequenceInfo, SequenceList, SequenceRef, SetLaserEnergy, SetLaserHv, SetMfcControl, SetMfcFlow, SetPressureControl, SetPressureSetpoint, SetRheedGain, SetStorageFrameInterval, SetTarget, SetTargetPreablation, SnapshotId, SnapshotInfo, SnapshotList, StartMiLogging, StartStorage, StepList, StopDeposition, StopDepositionResult, StorageResult, SubstrateId, SubstrateInfo, SubstrateList, TakeSnapshot, TargetId, TargetMap, TargetName, TargetPreablation, TargetPreablationList, TaskAck, TaskEvent, TemperatureReading, ToTemperature, TurnOffHeatingLaser, UpdateExperiment, UpdateGrowth, UpdateMeasurement, UpdateProject, UpdateRecord, UpdateSample, UpdateSubstrate, ValveStatus
+from lumi.contracts.payloads.experiment import AddMaintenance, AddMeasurement, AddRheedBox, Anneal, AttachMaintenanceFile, AttachMeasurementFile, AutoAlignMaskCenter, BeginSetLaserPower, CancelTask, CancelTaskResult, CenterMaskPos, CheckLogging, CheckMiMode, ConfirmCenterMask, ConfirmLaserPower, ConfirmLaserTest, ConfirmMaskCenter, ConfirmProceed, CoolDown, CurrentSubstrateResponse, CurrentTarget, EndStorage, ExperimentId, ExperimentInfo, ExperimentList, ExperimentRecordId, ExperimentState, FinishCurrentPixel, FinishExperimentRecord, FinishRheedOn, GetSequence, GrowthId, GrowthInfo, GrowthList, LaserPowerResult, LaserPowerSet, LaserSettings, LaserTest, LaserTestList, ListExperiments, ListGrowths, ListLaserTests, ListMaintenance, ListMeasurements, ListQuery, ListRecords, ListSamples, ListSequences, ListSnapshots, ListSteps, ListSubstrates, LoggingAlive, LoggingStatus, MaintenanceFileId, MaintenanceFileInfo, MaintenanceId, MaintenanceInfo, MaintenanceList, MaskAlignResult, MaskPosition, MeasurementFileId, MeasurementFileInfo, MeasurementId, MeasurementInfo, MeasurementList, MfcQuery, MfcStatus, MiModeStatus, MotorFree, MoveMask, MoveTo, PendingStatus, PerformDeposition, PerformPreablation, PixelCheckStatus, PixelIndex, PixelMoveResult, PressureControlResult, PressureReading, ProjectId, ProjectInfo, ProjectList, PumpStatus, RecordId, RecordInfo, RecordList, RegisterProject, RegisterSubstrate, RemoveRheedBox, ReopenPosition, ReopenResult, ResolvePixelCheck, ResumeSubstrate, RetireExperiment, RetireGrowth, RetireMaintenance, RetireMaintenanceFile, RetireMeasurement, RetireMeasurementFile, RetireProject, RetireRecord, RetireSnapshot, RetireSubstrate, RheedBoxResult, RheedGunResult, RheedOn, RheedStandby, RunSequence, SampleAngle, SampleDetail, SampleId, SampleInfo, SampleList, SaveSequence, SequenceInfo, SequenceList, SequenceRef, SetLaserEnergy, SetLaserHv, SetMfcControl, SetMfcFlow, SetPressureControl, SetPressureSetpoint, SetRheedGain, SetStorageFrameInterval, SetTarget, SetTargetPreablation, SnapshotId, SnapshotInfo, SnapshotList, StartMiLogging, StartStorage, StepList, StopDeposition, StopDepositionResult, StorageResult, SubstrateId, SubstrateInfo, SubstrateList, TakeSnapshot, TargetId, TargetMap, TargetName, TargetPreablation, TargetPreablationList, TaskAck, TaskEvent, TemperatureReading, ToTemperature, TurnOffHeatingLaser, UpdateExperiment, UpdateGrowth, UpdateMaintenance, UpdateMeasurement, UpdateProject, UpdateRecord, UpdateSample, UpdateSubstrate, ValveStatus
 
 
 class ExperimentDriverClient(CapabilityClient):
@@ -125,7 +125,7 @@ class ExperimentDriverClient(CapabilityClient):
         return await self.call("list_growths", req)  # type: ignore[return-value]
 
     async def get_growth(self, req: GrowthId) -> GrowthInfo:
-        """One growth with its layers and every train (fire): pulses asked and fired, slot and material, the sample angle, the mask at both ends, temperature and pressure at both ends, the excimer's energy. The recording holds the full detail."""
+        """One growth with its layers and every train (fire): pulses asked and fired, slot and material, the sample angle, the mask at both ends, temperature and pressure at both ends, the excimer's energy. The recording holds the full detail. maintenance_since lists chamber maintenance done after it started (a gauge re-zeroed...): its readings from that equipment are on the calibration before."""
         return await self.call("get_growth", req)  # type: ignore[return-value]
 
     async def update_growth(self, req: UpdateGrowth) -> GrowthInfo:
@@ -196,6 +196,39 @@ class ExperimentDriverClient(CapabilityClient):
     async def retire_measurement_file(self, req: RetireMeasurementFile) -> MeasurementFileInfo:
         """Hide a mistaken upload. The bytes stay on disk."""
         return await self.call("retire_measurement_file", req)  # type: ignore[return-value]
+
+    async def add_maintenance(self, req: AddMaintenance) -> MaintenanceInfo:
+        """Log maintenance done on the chamber: a gauge re-zeroed or spanned, the pyrometer recalibrated, a valve re-homed, a target changed, a bake. It belongs to the chamber, not to a sample, and is a change point: growths from before it list it in maintenance_since. Put before/after values in `detail`; attach the results (data, plots, a write-up) with attach_maintenance_file. occurred_at back-fills an earlier one."""
+        return await self.call("add_maintenance", req)  # type: ignore[return-value]
+
+    async def get_maintenance(self, req: MaintenanceId) -> MaintenanceInfo:
+        """One maintenance entry, with its files."""
+        return await self.call("get_maintenance", req)  # type: ignore[return-value]
+
+    async def list_maintenance(self, req: ListMaintenance) -> MaintenanceList:
+        """The chamber's maintenance history, newest first; filter by equipment, kind and when it was done (since/until on occurred_at)."""
+        return await self.call("list_maintenance", req)  # type: ignore[return-value]
+
+    async def update_maintenance(self, req: UpdateMaintenance) -> MaintenanceInfo:
+        """Correct an entry's title, notes, detail or when it was done. The equipment and kind are what the entry is: retire it and log the right one."""
+        return await self.call("update_maintenance", req)  # type: ignore[return-value]
+
+    async def retire_maintenance(self, req: RetireMaintenance) -> MaintenanceInfo:
+        """Hide an entry logged by mistake; it stops being a change point. Nothing is deleted; retire=false restores it."""
+        return await self.call("retire_maintenance", req)  # type: ignore[return-value]
+
+    async def attach_maintenance_file(self, req: AttachMaintenanceFile, payload: bytes) -> MaintenanceFileInfo:
+        """Attach a file to a maintenance entry: calibration data (CSV), a plot, a write-up. The request body is the file itself, kept byte for byte."""
+        return await self.call("attach_maintenance_file", req, payload)  # type: ignore[return-value]
+
+    async def maintenance_file(self, req: MaintenanceFileId) -> tuple[MaintenanceFileInfo, bytes]:
+        """An attached maintenance file's bytes, exactly as uploaded."""
+        # Returns (metadata, bytes); the array never passes through JSON.
+        return await self.call("maintenance_file", req)  # type: ignore[return-value]
+
+    async def retire_maintenance_file(self, req: RetireMaintenanceFile) -> MaintenanceFileInfo:
+        """Hide a mistaken upload. The bytes stay on disk."""
+        return await self.call("retire_maintenance_file", req)  # type: ignore[return-value]
 
     async def take_snapshot(self, req: TakeSnapshot) -> SnapshotInfo:
         """Save the current frame of the chamber or RHEED camera, labelled with the growth stage, against the loaded sample and this chamber session. Kept twice: losslessly (snapshot_frame) and as a JPEG to look at (snapshot_jpeg)."""

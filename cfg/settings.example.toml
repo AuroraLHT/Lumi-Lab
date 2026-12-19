@@ -781,6 +781,10 @@ pressure_by_hand = true
 # the browser websocket both stop at 16 MiB.
 measurement_files_path = ""
 measurement_file_max_bytes = 15728640
+# Files attached to chamber maintenance entries (calibration data, plots, write-ups).
+# Empty means a `maintenance_files` folder beside growth.db, for the same reason.
+maintenance_files_path = ""
+maintenance_file_max_bytes = 15728640
 # Camera stills from take_snapshot: each a lossless .npy plus a JPEG to look at. Kept
 # with the storage recordings (storage.database_path), not in cfg/: they are lab data.
 # growth.db stores each still's path relative to this folder: after changing it, move

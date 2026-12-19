@@ -306,6 +306,47 @@ class GrowthDB:
                 FOREIGN KEY (measurement_id) REFERENCES measurement(measurement_id)
             );
 
+            -- The chamber's maintenance history: a gauge re-zeroed, the pyrometer
+            -- recalibrated, the bypass valve re-homed, a bake. Belongs to the chamber,
+            -- not to any sample, and is a change point: a reading taken before it was
+            -- on the old calibration (get_growth's maintenance_since). Times are epoch
+            -- seconds, like growth's, so the two compare directly; `occurred_at` is
+            -- when it was done (back-filled entries say so), `created_at` when logged.
+            CREATE TABLE IF NOT EXISTS maintenance_event (
+                maintenance_id INTEGER PRIMARY KEY,
+                maintenance_uuid VARCHAR(100) NOT NULL,
+                -- NOCASE: 'CDG10' and 'cdg10' are the same gauge in filters and the index.
+                equipment VARCHAR(100) NOT NULL COLLATE NOCASE,
+                kind VARCHAR(50) NOT NULL COLLATE NOCASE,
+                occurred_at REAL NOT NULL,
+                title TEXT,
+                notes TEXT,
+                detail TEXT,
+                actor VARCHAR(100),
+                created_at REAL NOT NULL,
+                state VARCHAR(20) NOT NULL DEFAULT 'active'
+            );
+
+            -- Files attached to a maintenance entry (calibration data, a plot, a
+            -- write-up), kept like measurement files: the bytes on disk under the
+            -- maintenance-files folder, this the index.
+            CREATE TABLE IF NOT EXISTS maintenance_file (
+                file_id INTEGER PRIMARY KEY,
+                file_uuid VARCHAR(100) NOT NULL,
+                maintenance_id INTEGER NOT NULL,
+                file_name TEXT NOT NULL,
+                media_type VARCHAR(100),
+                size_bytes INTEGER NOT NULL,
+                sha256 VARCHAR(64) NOT NULL,
+                stored_path TEXT NOT NULL,
+                role VARCHAR(50) NOT NULL DEFAULT 'data',
+                description TEXT,
+                meta TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                state VARCHAR(20) NOT NULL DEFAULT 'active',
+                FOREIGN KEY (maintenance_id) REFERENCES maintenance_event(maintenance_id)
+            );
+
             -- A still from the chamber or RHEED camera at a stage of a growth. The
             -- frame is kept twice under the snapshots folder (`*_path` relative to
             -- it): losslessly as .npy, and as a JPEG to look at.
@@ -517,6 +558,9 @@ class GrowthDB:
             CREATE INDEX IF NOT EXISTS idx_train_step ON growth_train(step_id);
             CREATE INDEX IF NOT EXISTS idx_growth_recording_name ON growth_recording(record_name);
             CREATE INDEX IF NOT EXISTS idx_meas_file ON measurement_file(measurement_id);
+            CREATE INDEX IF NOT EXISTS idx_maint_equipment ON maintenance_event(equipment, occurred_at);
+            CREATE INDEX IF NOT EXISTS idx_maint_time ON maintenance_event(occurred_at);
+            CREATE INDEX IF NOT EXISTS idx_maint_file ON maintenance_file(maintenance_id);
             CREATE INDEX IF NOT EXISTS idx_snapshot_sample ON snapshot(sample_id, taken_at);
             CREATE INDEX IF NOT EXISTS idx_snapshot_session ON snapshot(session_id, taken_at);
             CREATE INDEX IF NOT EXISTS idx_substrate_uuid ON substrate(substrate_uuid);
@@ -807,16 +851,19 @@ class GrowthDB:
         "measurement": ("measurement_id", "created_at", ("kind", "source")),
         "step": ("step_id", "started_at", ("kind", "actor", "source")),
         "growth": ("growth_id", "started_at", ("kind", "sequence_name", "notes", "run_id", "growth_uuid")),
+        "maintenance_event": ("maintenance_id", "occurred_at",
+                              ("equipment", "kind", "title", "notes", "actor")),
     }
 
     #: Whose creation-time column holds epoch floats rather than CURRENT_TIMESTAMP
     #: text. `step` alone: the journal passes time.time() straight through.
-    _EPOCH_TIME_TABLES = frozenset({"step", "growth"})
+    _EPOCH_TIME_TABLES = frozenset({"step", "growth", "maintenance_event"})
 
     #: Whose rows carry the 'active'/'retired' soft-delete column. `sample.state` is
     #: deliberately not one of these -- it means planned/active/grown, a growth state,
     #: and overloading it with 'retired' would make "which positions are left" lie.
-    _RETIRABLE = frozenset({"substrate", "project", "experiment", "record", "measurement", "growth"})
+    _RETIRABLE = frozenset({"substrate", "project", "experiment", "record", "measurement", "growth",
+                            "maintenance_event"})
 
     #: What `update_row` will write, per table. Identity columns (the primary key, the
     #: uuid) are absent on purpose: a correction fixes what a record says, it does not
@@ -840,6 +887,9 @@ class GrowthDB:
         # What happened in a growth is the recorder's; a person corrects what it is
         # filed under and adds notes.
         "growth": frozenset({"project_id", "notes", "state", "pyrometer_emissivity"}),
+        # The equipment and kind are what the entry is; correcting those means retiring
+        # it and logging the right one. When it happened can be fixed (a back-fill).
+        "maintenance_event": frozenset({"title", "notes", "detail", "occurred_at", "state"}),
     }
 
     def _check_table(self, table: str, *, editable: bool = False) -> tuple[str, str, tuple[str, ...]]:
@@ -1609,6 +1659,77 @@ class GrowthDB:
     async def set_measurement_file_state(self, file_id: int, state: str) -> None:
         await self.conn.execute(
             "UPDATE measurement_file SET state = ? WHERE file_id = ?", (state, file_id)
+        )
+        await self.conn.commit()
+
+    # --- maintenance: the chamber's history of calibrations and repairs ------------
+
+    async def add_maintenance(
+        self, equipment: str, kind: str, *, occurred_at: float | None = None,
+        title: str | None = None, notes: str | None = None, detail: str | None = None,
+        actor: str | None = None,
+    ) -> int:
+        now = time.time()
+        async with self.conn.execute(
+            """INSERT INTO maintenance_event
+            (maintenance_uuid, equipment, kind, occurred_at, title, notes, detail, actor, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (str(uuid4()), equipment, kind, now if occurred_at is None else float(occurred_at),
+             title, notes, detail, actor, now),
+        ) as cursor:
+            await self.conn.commit()
+            return cursor.lastrowid
+
+    async def maintenance_after(self, when: float | None = None):
+        """Active maintenance entries done after `when` (epoch), oldest first; every
+        active one when None."""
+        sql = "SELECT * FROM maintenance_event WHERE COALESCE(state, 'active') != 'retired'"
+        args: tuple = ()
+        if when is not None:
+            sql += " AND occurred_at > ?"
+            args = (float(when),)
+        async with self.conn.execute(sql + " ORDER BY occurred_at, maintenance_id", args) as cursor:
+            return await cursor.fetchall()
+
+    async def add_maintenance_file(
+        self, maintenance_id: int, *, file_uuid: str, file_name: str, media_type: str,
+        size_bytes: int, sha256: str, stored_path: str, role: str = "data",
+        description: str | None = None, meta: str | None = None,
+    ) -> int:
+        async with self.conn.execute(
+            """INSERT INTO maintenance_file
+            (file_uuid, maintenance_id, file_name, media_type, size_bytes, sha256,
+             stored_path, role, description, meta)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (file_uuid, maintenance_id, file_name, media_type, size_bytes, sha256,
+             stored_path, role, description, meta),
+        ) as cursor:
+            await self.conn.commit()
+            return cursor.lastrowid
+
+    async def get_maintenance_file(self, file_id: int):
+        async with self.conn.execute(
+            "SELECT * FROM maintenance_file WHERE file_id = ?", (file_id,)
+        ) as cursor:
+            return await cursor.fetchone()
+
+    async def get_maintenance_files(self, maintenance_ids: list[int], include_retired: bool = False):
+        """{maintenance_id: [rows]}, in upload order."""
+        out: dict[int, list] = {mid: [] for mid in maintenance_ids}
+        if not maintenance_ids:
+            return out
+        marks = ",".join("?" * len(maintenance_ids))
+        sql = f"SELECT * FROM maintenance_file WHERE maintenance_id IN ({marks})"
+        if not include_retired:
+            sql += " AND state != 'retired'"
+        async with self.conn.execute(sql + " ORDER BY file_id", tuple(maintenance_ids)) as cursor:
+            for row in await cursor.fetchall():
+                out[row["maintenance_id"]].append(row)
+        return out
+
+    async def set_maintenance_file_state(self, file_id: int, state: str) -> None:
+        await self.conn.execute(
+            "UPDATE maintenance_file SET state = ? WHERE file_id = ?", (state, file_id)
         )
         await self.conn.commit()
 

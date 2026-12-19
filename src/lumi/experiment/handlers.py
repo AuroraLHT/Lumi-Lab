@@ -76,6 +76,18 @@ from lumi.contracts.payloads.experiment import (
     TurnOffHeatingLaser,
     Anneal,
     AttachMeasurementFile,
+    AddMaintenance,
+    AttachMaintenanceFile,
+    ListMaintenance,
+    MaintenanceFileId,
+    MaintenanceFileInfo,
+    MaintenanceId,
+    MaintenanceInfo,
+    MaintenanceList,
+    MaintenanceRef,
+    RetireMaintenance,
+    RetireMaintenanceFile,
+    UpdateMaintenance,
     AutoAlignMaskCenter,
     BeginSetLaserPower,
     LaserPowerSet,
@@ -304,6 +316,7 @@ class ExperimentHandler:
         registry_client=None,
         file_store: MeasurementFileStore | None = None,
         snapshot_store: MeasurementFileStore | None = None,
+        maintenance_store: MeasurementFileStore | None = None,
         pressure_by_hand: bool = True,
         rheed_gun: RheedGunSettings | None = None,
     ) -> None:
@@ -325,6 +338,11 @@ class ExperimentHandler:
         self.snapshot_store = snapshot_store or MeasurementFileStore(
             Path(growth_db.db_path).parent / "snapshots", max_bytes=SNAPSHOT_MAX_BYTES,
             limit_setting="experiment.snapshot_max_bytes",
+        )
+        #: Files attached to maintenance entries, beside growth.db likewise.
+        self.maintenance_store = maintenance_store or MeasurementFileStore(
+            Path(growth_db.db_path).parent / "maintenance_files", max_bytes=15 * 1024 * 1024,
+            limit_setting="experiment.maintenance_file_max_bytes",
         )
         self.pld_config = pld_config
         self.bounds = bounds
@@ -1413,11 +1431,23 @@ class ExperimentHandler:
                     for t in trains],
         )
 
+    @staticmethod
+    def _maintenance_since(growth: GrowthInfo, entries) -> GrowthInfo:
+        """`growth` with the maintenance entries done after it started."""
+        if growth.started_at is not None:
+            growth.maintenance_since = [
+                MaintenanceRef(maintenance_id=m["maintenance_id"], equipment=m["equipment"],
+                               kind=m["kind"], occurred_at=m["occurred_at"],
+                               occurred_at_iso=to_iso(m["occurred_at"]), title=_column(m, "title"))
+                for m in entries if m["occurred_at"] > growth.started_at]
+        return growth
+
     async def _full_growth(self, growth_id: int) -> GrowthInfo:
         g = await self.growth_db.get_growth(growth_id)
         if g is None:
             raise ValueError(f"no growth with id {growth_id}")
-        return self._growth_info(g, layers=g["layers"], trains=g["trains"], recordings=g["recordings"])
+        info = self._growth_info(g, layers=g["layers"], trains=g["trains"], recordings=g["recordings"])
+        return self._maintenance_since(info, await self.growth_db.maintenance_after(info.started_at))
 
     async def list_growths(self, req: ListGrowths) -> GrowthList:
         filters = {"sample_id": req.sample_id, "substrate_id": req.substrate_id,
@@ -1425,10 +1455,14 @@ class ExperimentHandler:
                    "outcome": req.outcome}
         rows = await self.growth_db.list_rows("growth", **self._query(req, **filters))
         more = await self.growth_db.growth_summaries([r["growth_id"] for r in rows])
+        # The history is short (a few entries a month): one read serves the page.
+        maintenance = await self.growth_db.maintenance_after(None)
         return GrowthList(
-            growths=[self._growth_info(r, layers=more[r["growth_id"]]["layers"],
-                                       recordings=more[r["growth_id"]]["recordings"],
-                                       n_trains=more[r["growth_id"]]["n_trains"]) for r in rows],
+            growths=[self._maintenance_since(
+                self._growth_info(r, layers=more[r["growth_id"]]["layers"],
+                                  recordings=more[r["growth_id"]]["recordings"],
+                                  n_trains=more[r["growth_id"]]["n_trains"]), maintenance)
+                for r in rows],
             page=await self._page("growth", req, **filters),
         )
 
@@ -1690,6 +1724,96 @@ class ExperimentHandler:
         # what might turn out to be the only copy of a measurement.
         await self.growth_db.set_measurement_file_state(req.file_id, "retired" if req.retire else "active")
         return self._file_info(await self._file_row(req.file_id))
+
+    # --- chamber maintenance history -----------------------------------------------
+
+    @staticmethod
+    def _maintenance_file_info(row) -> MaintenanceFileInfo:
+        at = _column(row, "created_at")
+        return MaintenanceFileInfo(
+            file_id=row["file_id"], maintenance_id=row["maintenance_id"],
+            file_name=row["file_name"], media_type=_column(row, "media_type") or "application/octet-stream",
+            size_bytes=row["size_bytes"], sha256=row["sha256"], role=_column(row, "role") or "data",
+            description=_column(row, "description"), meta=_loads(_column(row, "meta")),
+            created_at=to_epoch(at), created_at_iso=to_iso(at),
+            state=_column(row, "state") or "active",
+        )
+
+    async def _maintenance_infos(self, rows) -> list[MaintenanceInfo]:
+        files = await self.growth_db.get_maintenance_files([r["maintenance_id"] for r in rows])
+        return [MaintenanceInfo(
+            maintenance_id=r["maintenance_id"], maintenance_uuid=r["maintenance_uuid"],
+            equipment=r["equipment"], kind=r["kind"],
+            occurred_at=r["occurred_at"], occurred_at_iso=to_iso(r["occurred_at"]),
+            title=_column(r, "title"), notes=_column(r, "notes"), detail=_loads(_column(r, "detail")),
+            actor=_column(r, "actor"),
+            files=[self._maintenance_file_info(f) for f in files[r["maintenance_id"]]],
+            created_at=r["created_at"], created_at_iso=to_iso(r["created_at"]),
+            state=_column(r, "state") or "active",
+        ) for r in rows]
+
+    async def _maintenance_info(self, maintenance_id: int) -> MaintenanceInfo:
+        return (await self._maintenance_infos([await self._fetch("maintenance_event", maintenance_id)]))[0]
+
+    async def add_maintenance(self, req: AddMaintenance) -> MaintenanceInfo:
+        maintenance_id = await self.growth_db.add_maintenance(
+            req.equipment.strip(), req.kind.strip(), occurred_at=req.occurred_at,
+            title=req.title, notes=req.notes,
+            detail=json.dumps(req.detail) if req.detail else None, actor=current_actor.get(),
+        )
+        log.info("maintenance %s logged: %s %s", maintenance_id, req.equipment, req.kind)
+        return await self._maintenance_info(maintenance_id)
+
+    async def get_maintenance(self, req: MaintenanceId) -> MaintenanceInfo:
+        return await self._maintenance_info(req.maintenance_id)
+
+    async def list_maintenance(self, req: ListMaintenance) -> MaintenanceList:
+        filters = {"equipment": req.equipment, "kind": req.kind}
+        rows = await self.growth_db.list_rows("maintenance_event", **self._query(req, **filters))
+        return MaintenanceList(entries=await self._maintenance_infos(rows),
+                               page=await self._page("maintenance_event", req, **filters))
+
+    async def update_maintenance(self, req: UpdateMaintenance) -> MaintenanceInfo:
+        await self._fetch("maintenance_event", req.maintenance_id)
+        fields = self._set_fields(req, "title", "notes", "occurred_at")
+        if req.detail is not None:
+            fields["detail"] = json.dumps(req.detail)
+        await self.growth_db.update_row("maintenance_event", req.maintenance_id, **fields)
+        return await self._maintenance_info(req.maintenance_id)
+
+    async def retire_maintenance(self, req: RetireMaintenance) -> MaintenanceInfo:
+        await self._retire("maintenance_event", req.maintenance_id, req.retire)
+        return await self._maintenance_info(req.maintenance_id)
+
+    async def _maintenance_file_row(self, file_id: int):
+        row = await self.growth_db.get_maintenance_file(file_id)
+        if row is None:
+            raise ValueError(f"no maintenance file with id {file_id}")
+        return row
+
+    async def attach_maintenance_file(self, req: AttachMaintenanceFile, data: bytes) -> MaintenanceFileInfo:
+        await self._fetch("maintenance_event", req.maintenance_id)
+        stored = await asyncio.to_thread(self.maintenance_store.save, bytes(data), req.file_name)
+        file_id = await self.growth_db.add_maintenance_file(
+            req.maintenance_id, file_uuid=stored.file_uuid, file_name=req.file_name,
+            media_type=req.media_type or guess_media_type(req.file_name),
+            size_bytes=stored.size_bytes, sha256=stored.sha256, stored_path=stored.stored_path,
+            role=req.role, description=req.description,
+            meta=json.dumps(req.meta) if req.meta else None,
+        )
+        log.info("attached %s (%d bytes) to maintenance %s as file %s",
+                 req.file_name, stored.size_bytes, req.maintenance_id, file_id)
+        return self._maintenance_file_info(await self._maintenance_file_row(file_id))
+
+    async def maintenance_file(self, req: MaintenanceFileId) -> tuple[MaintenanceFileInfo, bytes]:
+        row = await self._maintenance_file_row(req.file_id)
+        data = await asyncio.to_thread(self.maintenance_store.read, row["stored_path"])
+        return self._maintenance_file_info(row), data
+
+    async def retire_maintenance_file(self, req: RetireMaintenanceFile) -> MaintenanceFileInfo:
+        await self._maintenance_file_row(req.file_id)
+        await self.growth_db.set_maintenance_file_state(req.file_id, "retired" if req.retire else "active")
+        return self._maintenance_file_info(await self._maintenance_file_row(req.file_id))
 
     # --- snapshots -----------------------------------------------------------------
 
