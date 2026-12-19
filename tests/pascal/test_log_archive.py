@@ -79,6 +79,24 @@ async def test_a_window_spans_files(handler):
 
 
 @pytest.mark.asyncio
+async def test_a_window_reads_only_the_files_that_can_overlap_it(tmp_path, monkeypatch):
+    # Months of logs in the folder: a window over one session must not read every
+    # file's time column first (log_window timed out on the chamber PC, 2026-12-18).
+    for day in range(1, 11):
+        write_log(tmp_path, f"chamber_log_202609{day:02d}_100000.csv",
+                  dt.datetime(2026, 9, day, 10, 0, 0), 60)
+    archive = LogArchive(tmp_path)
+    read = []
+    real = archive.info
+    monkeypatch.setattr(archive, "info", lambda name: read.append(name) or real(name))
+    out = await ChamberLogHandler(None, None, archive).log_window(LogWindowQuery(
+        since=epoch(2026, 9, 5, 9, 0, 0), until=epoch(2026, 9, 5, 11, 0, 0),
+        columns=["HT Temp set"]))
+    assert out.files == ["chamber_log_20260905_100000.csv"] and out.n_rows == 60
+    assert read == ["chamber_log_20260905_100000.csv"]
+
+
+@pytest.mark.asyncio
 async def test_a_window_is_thinned_to_max_points(handler):
     out = await handler.log_window(LogWindowQuery(file="chamber_log_20260901_100000.csv", max_points=100))
     assert out.n_rows == 600 and out.stride == 6 and len(out.time) == 100
