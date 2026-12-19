@@ -28,6 +28,9 @@ more than a missing one. Background: [Sample tracking](https://github.com/Aurora
   growth lists its recordings by name.
 - **measurement**: a result attached to a sample: a RHEED growth metric, XRD, AFM, PFM,
   transport, ...
+- **maintenance**: the chamber's own history, not a sample's: a gauge re-zeroed, the
+  pyrometer recalibrated, a valve re-homed, a target changed, a bake. Each entry is a
+  change point: `get_growth` lists those done after the growth in `maintenance_since`.
 
 ## Rules
 
@@ -56,6 +59,12 @@ more than a missing one. Background: [Sample tracking](https://github.com/Aurora
   came from a specific recording or step.
 - **[thumb]** Attach the instrument's raw file (`attach_measurement_file`) next to the
   number, so the number can be checked later.
+- **[thumb]** Log chamber maintenance and calibrations when they are done (or told
+  about them): `add_maintenance` with the equipment, the kind, the before/after values
+  in `detail`, and the results (data, plots, a write-up) with `attach_maintenance_file`.
+  Use `list_maintenance` to see what is logged before adding a duplicate. When you
+  compare readings across a change point (`maintenance_since`), say which calibration
+  each was on.
 - **[thumb]** There is no fixed naming convention for projects, recordings or
   measurement `kind`s. Ask the user what to call a new project, and before inventing a
   measurement `kind`, check `list_measurements` for one already in use for the same

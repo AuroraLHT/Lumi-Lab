@@ -13314,6 +13314,14 @@
                       "title": "Layers",
                       "type": "array"
                     },
+                    "maintenance_since": {
+                      "description": "Chamber maintenance done after this growth started (list_maintenance), oldest first: its readings from that equipment are on the calibration before each",
+                      "items": {
+                        "$ref": "#/$defs/MaintenanceRef"
+                      },
+                      "title": "Maintenance Since",
+                      "type": "array"
+                    },
                     "message": {
                       "anyOf": [
                         {
@@ -14024,6 +14032,59 @@
                   "title": "GrowthTrainInfo",
                   "type": "object"
                 },
+                "MaintenanceRef": {
+                  "description": "A maintenance entry, in short: what get_growth names as done since a growth.",
+                  "properties": {
+                    "equipment": {
+                      "title": "Equipment",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "title": "Kind",
+                      "type": "string"
+                    },
+                    "maintenance_id": {
+                      "title": "Maintenance Id",
+                      "type": "integer"
+                    },
+                    "occurred_at": {
+                      "title": "Occurred At",
+                      "type": "number"
+                    },
+                    "occurred_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Occurred At Iso"
+                    },
+                    "title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Title"
+                    }
+                  },
+                  "required": [
+                    "maintenance_id",
+                    "equipment",
+                    "kind",
+                    "occurred_at"
+                  ],
+                  "title": "MaintenanceRef",
+                  "type": "object"
+                },
                 "PageInfo": {
                   "description": "What a pager needs that the returned rows do not say: how many matched in\ntotal, and which slice of them this is.",
                   "properties": {
@@ -14576,6 +14637,59 @@
                   ],
                   "title": "GrowthTrainInfo",
                   "type": "object"
+                },
+                "MaintenanceRef": {
+                  "description": "A maintenance entry, in short: what get_growth names as done since a growth.",
+                  "properties": {
+                    "equipment": {
+                      "title": "Equipment",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "title": "Kind",
+                      "type": "string"
+                    },
+                    "maintenance_id": {
+                      "title": "Maintenance Id",
+                      "type": "integer"
+                    },
+                    "occurred_at": {
+                      "title": "Occurred At",
+                      "type": "number"
+                    },
+                    "occurred_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Occurred At Iso"
+                    },
+                    "title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Title"
+                    }
+                  },
+                  "required": [
+                    "maintenance_id",
+                    "equipment",
+                    "kind",
+                    "occurred_at"
+                  ],
+                  "title": "MaintenanceRef",
+                  "type": "object"
                 }
               },
               "description": "One growth: a sequence run, the depositions made on one sample (until it is\nfinished, another sample is grown on, or 12 h pass with no fire; however many\nrecordings), or fires made outside Lumi's ops ('manual'). Written by the driver as\nthe chamber fires; `layers` bottom-up, `trains` (get_growth) in firing order.",
@@ -14689,6 +14803,14 @@
                     "$ref": "#/$defs/GrowthLayerInfo"
                   },
                   "title": "Layers",
+                  "type": "array"
+                },
+                "maintenance_since": {
+                  "description": "Chamber maintenance done after this growth started (list_maintenance), oldest first: its readings from that equipment are on the calibration before each",
+                  "items": {
+                    "$ref": "#/$defs/MaintenanceRef"
+                  },
+                  "title": "Maintenance Since",
                   "type": "array"
                 },
                 "message": {
@@ -15459,6 +15581,59 @@
                   ],
                   "title": "GrowthTrainInfo",
                   "type": "object"
+                },
+                "MaintenanceRef": {
+                  "description": "A maintenance entry, in short: what get_growth names as done since a growth.",
+                  "properties": {
+                    "equipment": {
+                      "title": "Equipment",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "title": "Kind",
+                      "type": "string"
+                    },
+                    "maintenance_id": {
+                      "title": "Maintenance Id",
+                      "type": "integer"
+                    },
+                    "occurred_at": {
+                      "title": "Occurred At",
+                      "type": "number"
+                    },
+                    "occurred_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Occurred At Iso"
+                    },
+                    "title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Title"
+                    }
+                  },
+                  "required": [
+                    "maintenance_id",
+                    "equipment",
+                    "kind",
+                    "occurred_at"
+                  ],
+                  "title": "MaintenanceRef",
+                  "type": "object"
                 }
               },
               "description": "One growth: a sequence run, the depositions made on one sample (until it is\nfinished, another sample is grown on, or 12 h pass with no fire; however many\nrecordings), or fires made outside Lumi's ops ('manual'). Written by the driver as\nthe chamber fires; `layers` bottom-up, `trains` (get_growth) in firing order.",
@@ -15572,6 +15747,14 @@
                     "$ref": "#/$defs/GrowthLayerInfo"
                   },
                   "title": "Layers",
+                  "type": "array"
+                },
+                "maintenance_since": {
+                  "description": "Chamber maintenance done after this growth started (list_maintenance), oldest first: its readings from that equipment are on the calibration before each",
+                  "items": {
+                    "$ref": "#/$defs/MaintenanceRef"
+                  },
+                  "title": "Maintenance Since",
                   "type": "array"
                 },
                 "message": {
@@ -16308,6 +16491,59 @@
                   ],
                   "title": "GrowthTrainInfo",
                   "type": "object"
+                },
+                "MaintenanceRef": {
+                  "description": "A maintenance entry, in short: what get_growth names as done since a growth.",
+                  "properties": {
+                    "equipment": {
+                      "title": "Equipment",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "title": "Kind",
+                      "type": "string"
+                    },
+                    "maintenance_id": {
+                      "title": "Maintenance Id",
+                      "type": "integer"
+                    },
+                    "occurred_at": {
+                      "title": "Occurred At",
+                      "type": "number"
+                    },
+                    "occurred_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Occurred At Iso"
+                    },
+                    "title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Title"
+                    }
+                  },
+                  "required": [
+                    "maintenance_id",
+                    "equipment",
+                    "kind",
+                    "occurred_at"
+                  ],
+                  "title": "MaintenanceRef",
+                  "type": "object"
                 }
               },
               "description": "One growth: a sequence run, the depositions made on one sample (until it is\nfinished, another sample is grown on, or 12 h pass with no fire; however many\nrecordings), or fires made outside Lumi's ops ('manual'). Written by the driver as\nthe chamber fires; `layers` bottom-up, `trains` (get_growth) in firing order.",
@@ -16421,6 +16657,14 @@
                     "$ref": "#/$defs/GrowthLayerInfo"
                   },
                   "title": "Layers",
+                  "type": "array"
+                },
+                "maintenance_since": {
+                  "description": "Chamber maintenance done after this growth started (list_maintenance), oldest first: its readings from that equipment are on the calibration before each",
+                  "items": {
+                    "$ref": "#/$defs/MaintenanceRef"
+                  },
+                  "title": "Maintenance Since",
                   "type": "array"
                 },
                 "message": {
@@ -20399,6 +20643,1780 @@
                 "sha256"
               ],
               "title": "MeasurementFileInfo",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "add_maintenance",
+            "request": {
+              "properties": {
+                "detail": {
+                  "additionalProperties": true,
+                  "description": "Named results, e.g. {\"uhv_reading_torr\": {\"before\": 1.7e-3, \"after\": 6.7e-4}}",
+                  "title": "Detail",
+                  "type": "object"
+                },
+                "equipment": {
+                  "description": "The part, as the lab names it: CDG10, MFC1, pyrometer, bypass valve. Equipment and kind match regardless of case",
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "title": "Equipment",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "zero, span, recalibration, replace, rehome, target_change, bake, clean, other; free text beyond those",
+                  "maxLength": 50,
+                  "minLength": 1,
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Notes"
+                },
+                "occurred_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "When it was done, epoch s; default now. Set it to back-fill an earlier one",
+                  "title": "Occurred At"
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Title"
+                }
+              },
+              "required": [
+                "equipment",
+                "kind"
+              ],
+              "title": "AddMaintenance",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "$defs": {
+                "MaintenanceFileInfo": {
+                  "properties": {
+                    "created_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At"
+                    },
+                    "created_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At Iso"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Description"
+                    },
+                    "file_id": {
+                      "title": "File Id",
+                      "type": "integer"
+                    },
+                    "file_name": {
+                      "title": "File Name",
+                      "type": "string"
+                    },
+                    "maintenance_id": {
+                      "title": "Maintenance Id",
+                      "type": "integer"
+                    },
+                    "media_type": {
+                      "title": "Media Type",
+                      "type": "string"
+                    },
+                    "meta": {
+                      "additionalProperties": true,
+                      "default": {},
+                      "title": "Meta",
+                      "type": "object"
+                    },
+                    "role": {
+                      "default": "data",
+                      "title": "Role",
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "title": "Sha256",
+                      "type": "string"
+                    },
+                    "size_bytes": {
+                      "title": "Size Bytes",
+                      "type": "integer"
+                    },
+                    "state": {
+                      "default": "active",
+                      "title": "State",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file_id",
+                    "maintenance_id",
+                    "file_name",
+                    "media_type",
+                    "size_bytes",
+                    "sha256"
+                  ],
+                  "title": "MaintenanceFileInfo",
+                  "type": "object"
+                }
+              },
+              "properties": {
+                "actor": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Actor"
+                },
+                "created_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At"
+                },
+                "created_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At Iso"
+                },
+                "detail": {
+                  "additionalProperties": true,
+                  "default": {},
+                  "title": "Detail",
+                  "type": "object"
+                },
+                "equipment": {
+                  "title": "Equipment",
+                  "type": "string"
+                },
+                "files": {
+                  "default": [],
+                  "items": {
+                    "$ref": "#/$defs/MaintenanceFileInfo"
+                  },
+                  "title": "Files",
+                  "type": "array"
+                },
+                "kind": {
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "maintenance_id": {
+                  "title": "Maintenance Id",
+                  "type": "integer"
+                },
+                "maintenance_uuid": {
+                  "default": "",
+                  "title": "Maintenance Uuid",
+                  "type": "string"
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Notes"
+                },
+                "occurred_at": {
+                  "title": "Occurred At",
+                  "type": "number"
+                },
+                "occurred_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Occurred At Iso"
+                },
+                "state": {
+                  "default": "active",
+                  "title": "State",
+                  "type": "string"
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Title"
+                }
+              },
+              "required": [
+                "maintenance_id",
+                "equipment",
+                "kind",
+                "occurred_at"
+              ],
+              "title": "MaintenanceInfo",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "get_maintenance",
+            "request": {
+              "properties": {
+                "maintenance_id": {
+                  "title": "Maintenance Id",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "maintenance_id"
+              ],
+              "title": "MaintenanceId",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "$defs": {
+                "MaintenanceFileInfo": {
+                  "properties": {
+                    "created_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At"
+                    },
+                    "created_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At Iso"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Description"
+                    },
+                    "file_id": {
+                      "title": "File Id",
+                      "type": "integer"
+                    },
+                    "file_name": {
+                      "title": "File Name",
+                      "type": "string"
+                    },
+                    "maintenance_id": {
+                      "title": "Maintenance Id",
+                      "type": "integer"
+                    },
+                    "media_type": {
+                      "title": "Media Type",
+                      "type": "string"
+                    },
+                    "meta": {
+                      "additionalProperties": true,
+                      "default": {},
+                      "title": "Meta",
+                      "type": "object"
+                    },
+                    "role": {
+                      "default": "data",
+                      "title": "Role",
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "title": "Sha256",
+                      "type": "string"
+                    },
+                    "size_bytes": {
+                      "title": "Size Bytes",
+                      "type": "integer"
+                    },
+                    "state": {
+                      "default": "active",
+                      "title": "State",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file_id",
+                    "maintenance_id",
+                    "file_name",
+                    "media_type",
+                    "size_bytes",
+                    "sha256"
+                  ],
+                  "title": "MaintenanceFileInfo",
+                  "type": "object"
+                }
+              },
+              "properties": {
+                "actor": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Actor"
+                },
+                "created_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At"
+                },
+                "created_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At Iso"
+                },
+                "detail": {
+                  "additionalProperties": true,
+                  "default": {},
+                  "title": "Detail",
+                  "type": "object"
+                },
+                "equipment": {
+                  "title": "Equipment",
+                  "type": "string"
+                },
+                "files": {
+                  "default": [],
+                  "items": {
+                    "$ref": "#/$defs/MaintenanceFileInfo"
+                  },
+                  "title": "Files",
+                  "type": "array"
+                },
+                "kind": {
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "maintenance_id": {
+                  "title": "Maintenance Id",
+                  "type": "integer"
+                },
+                "maintenance_uuid": {
+                  "default": "",
+                  "title": "Maintenance Uuid",
+                  "type": "string"
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Notes"
+                },
+                "occurred_at": {
+                  "title": "Occurred At",
+                  "type": "number"
+                },
+                "occurred_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Occurred At Iso"
+                },
+                "state": {
+                  "default": "active",
+                  "title": "State",
+                  "type": "string"
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Title"
+                }
+              },
+              "required": [
+                "maintenance_id",
+                "equipment",
+                "kind",
+                "occurred_at"
+              ],
+              "title": "MaintenanceInfo",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "list_maintenance",
+            "request": {
+              "description": "`since`/`until` bound when it was done (occurred_at).",
+              "properties": {
+                "equipment": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Equipment"
+                },
+                "include_retired": {
+                  "default": false,
+                  "title": "Include Retired",
+                  "type": "boolean"
+                },
+                "kind": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Kind"
+                },
+                "limit": {
+                  "default": 100,
+                  "title": "Limit",
+                  "type": "integer"
+                },
+                "offset": {
+                  "default": 0,
+                  "title": "Offset",
+                  "type": "integer"
+                },
+                "order": {
+                  "default": "desc",
+                  "title": "Order",
+                  "type": "string"
+                },
+                "search": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Search"
+                },
+                "since": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Since"
+                },
+                "until": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Until"
+                }
+              },
+              "title": "ListMaintenance",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "$defs": {
+                "MaintenanceFileInfo": {
+                  "properties": {
+                    "created_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At"
+                    },
+                    "created_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At Iso"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Description"
+                    },
+                    "file_id": {
+                      "title": "File Id",
+                      "type": "integer"
+                    },
+                    "file_name": {
+                      "title": "File Name",
+                      "type": "string"
+                    },
+                    "maintenance_id": {
+                      "title": "Maintenance Id",
+                      "type": "integer"
+                    },
+                    "media_type": {
+                      "title": "Media Type",
+                      "type": "string"
+                    },
+                    "meta": {
+                      "additionalProperties": true,
+                      "default": {},
+                      "title": "Meta",
+                      "type": "object"
+                    },
+                    "role": {
+                      "default": "data",
+                      "title": "Role",
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "title": "Sha256",
+                      "type": "string"
+                    },
+                    "size_bytes": {
+                      "title": "Size Bytes",
+                      "type": "integer"
+                    },
+                    "state": {
+                      "default": "active",
+                      "title": "State",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file_id",
+                    "maintenance_id",
+                    "file_name",
+                    "media_type",
+                    "size_bytes",
+                    "sha256"
+                  ],
+                  "title": "MaintenanceFileInfo",
+                  "type": "object"
+                },
+                "MaintenanceInfo": {
+                  "properties": {
+                    "actor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Actor"
+                    },
+                    "created_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At"
+                    },
+                    "created_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At Iso"
+                    },
+                    "detail": {
+                      "additionalProperties": true,
+                      "default": {},
+                      "title": "Detail",
+                      "type": "object"
+                    },
+                    "equipment": {
+                      "title": "Equipment",
+                      "type": "string"
+                    },
+                    "files": {
+                      "default": [],
+                      "items": {
+                        "$ref": "#/$defs/MaintenanceFileInfo"
+                      },
+                      "title": "Files",
+                      "type": "array"
+                    },
+                    "kind": {
+                      "title": "Kind",
+                      "type": "string"
+                    },
+                    "maintenance_id": {
+                      "title": "Maintenance Id",
+                      "type": "integer"
+                    },
+                    "maintenance_uuid": {
+                      "default": "",
+                      "title": "Maintenance Uuid",
+                      "type": "string"
+                    },
+                    "notes": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Notes"
+                    },
+                    "occurred_at": {
+                      "title": "Occurred At",
+                      "type": "number"
+                    },
+                    "occurred_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Occurred At Iso"
+                    },
+                    "state": {
+                      "default": "active",
+                      "title": "State",
+                      "type": "string"
+                    },
+                    "title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Title"
+                    }
+                  },
+                  "required": [
+                    "maintenance_id",
+                    "equipment",
+                    "kind",
+                    "occurred_at"
+                  ],
+                  "title": "MaintenanceInfo",
+                  "type": "object"
+                },
+                "PageInfo": {
+                  "description": "What a pager needs that the returned rows do not say: how many matched in\ntotal, and which slice of them this is.",
+                  "properties": {
+                    "has_more": {
+                      "default": false,
+                      "title": "Has More",
+                      "type": "boolean"
+                    },
+                    "limit": {
+                      "default": 100,
+                      "title": "Limit",
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "default": 0,
+                      "title": "Offset",
+                      "type": "integer"
+                    },
+                    "total": {
+                      "default": 0,
+                      "title": "Total",
+                      "type": "integer"
+                    }
+                  },
+                  "title": "PageInfo",
+                  "type": "object"
+                }
+              },
+              "properties": {
+                "entries": {
+                  "default": [],
+                  "items": {
+                    "$ref": "#/$defs/MaintenanceInfo"
+                  },
+                  "title": "Entries",
+                  "type": "array"
+                },
+                "page": {
+                  "$ref": "#/$defs/PageInfo",
+                  "default": {
+                    "has_more": false,
+                    "limit": 100,
+                    "offset": 0,
+                    "total": 0
+                  }
+                }
+              },
+              "title": "MaintenanceList",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "update_maintenance",
+            "request": {
+              "properties": {
+                "detail": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Detail"
+                },
+                "maintenance_id": {
+                  "title": "Maintenance Id",
+                  "type": "integer"
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Notes"
+                },
+                "occurred_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Occurred At"
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Title"
+                }
+              },
+              "required": [
+                "maintenance_id"
+              ],
+              "title": "UpdateMaintenance",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "$defs": {
+                "MaintenanceFileInfo": {
+                  "properties": {
+                    "created_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At"
+                    },
+                    "created_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At Iso"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Description"
+                    },
+                    "file_id": {
+                      "title": "File Id",
+                      "type": "integer"
+                    },
+                    "file_name": {
+                      "title": "File Name",
+                      "type": "string"
+                    },
+                    "maintenance_id": {
+                      "title": "Maintenance Id",
+                      "type": "integer"
+                    },
+                    "media_type": {
+                      "title": "Media Type",
+                      "type": "string"
+                    },
+                    "meta": {
+                      "additionalProperties": true,
+                      "default": {},
+                      "title": "Meta",
+                      "type": "object"
+                    },
+                    "role": {
+                      "default": "data",
+                      "title": "Role",
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "title": "Sha256",
+                      "type": "string"
+                    },
+                    "size_bytes": {
+                      "title": "Size Bytes",
+                      "type": "integer"
+                    },
+                    "state": {
+                      "default": "active",
+                      "title": "State",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file_id",
+                    "maintenance_id",
+                    "file_name",
+                    "media_type",
+                    "size_bytes",
+                    "sha256"
+                  ],
+                  "title": "MaintenanceFileInfo",
+                  "type": "object"
+                }
+              },
+              "properties": {
+                "actor": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Actor"
+                },
+                "created_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At"
+                },
+                "created_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At Iso"
+                },
+                "detail": {
+                  "additionalProperties": true,
+                  "default": {},
+                  "title": "Detail",
+                  "type": "object"
+                },
+                "equipment": {
+                  "title": "Equipment",
+                  "type": "string"
+                },
+                "files": {
+                  "default": [],
+                  "items": {
+                    "$ref": "#/$defs/MaintenanceFileInfo"
+                  },
+                  "title": "Files",
+                  "type": "array"
+                },
+                "kind": {
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "maintenance_id": {
+                  "title": "Maintenance Id",
+                  "type": "integer"
+                },
+                "maintenance_uuid": {
+                  "default": "",
+                  "title": "Maintenance Uuid",
+                  "type": "string"
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Notes"
+                },
+                "occurred_at": {
+                  "title": "Occurred At",
+                  "type": "number"
+                },
+                "occurred_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Occurred At Iso"
+                },
+                "state": {
+                  "default": "active",
+                  "title": "State",
+                  "type": "string"
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Title"
+                }
+              },
+              "required": [
+                "maintenance_id",
+                "equipment",
+                "kind",
+                "occurred_at"
+              ],
+              "title": "MaintenanceInfo",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "retire_maintenance",
+            "request": {
+              "properties": {
+                "maintenance_id": {
+                  "title": "Maintenance Id",
+                  "type": "integer"
+                },
+                "retire": {
+                  "default": true,
+                  "title": "Retire",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "maintenance_id"
+              ],
+              "title": "RetireMaintenance",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "$defs": {
+                "MaintenanceFileInfo": {
+                  "properties": {
+                    "created_at": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At"
+                    },
+                    "created_at_iso": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Created At Iso"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Description"
+                    },
+                    "file_id": {
+                      "title": "File Id",
+                      "type": "integer"
+                    },
+                    "file_name": {
+                      "title": "File Name",
+                      "type": "string"
+                    },
+                    "maintenance_id": {
+                      "title": "Maintenance Id",
+                      "type": "integer"
+                    },
+                    "media_type": {
+                      "title": "Media Type",
+                      "type": "string"
+                    },
+                    "meta": {
+                      "additionalProperties": true,
+                      "default": {},
+                      "title": "Meta",
+                      "type": "object"
+                    },
+                    "role": {
+                      "default": "data",
+                      "title": "Role",
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "title": "Sha256",
+                      "type": "string"
+                    },
+                    "size_bytes": {
+                      "title": "Size Bytes",
+                      "type": "integer"
+                    },
+                    "state": {
+                      "default": "active",
+                      "title": "State",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file_id",
+                    "maintenance_id",
+                    "file_name",
+                    "media_type",
+                    "size_bytes",
+                    "sha256"
+                  ],
+                  "title": "MaintenanceFileInfo",
+                  "type": "object"
+                }
+              },
+              "properties": {
+                "actor": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Actor"
+                },
+                "created_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At"
+                },
+                "created_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At Iso"
+                },
+                "detail": {
+                  "additionalProperties": true,
+                  "default": {},
+                  "title": "Detail",
+                  "type": "object"
+                },
+                "equipment": {
+                  "title": "Equipment",
+                  "type": "string"
+                },
+                "files": {
+                  "default": [],
+                  "items": {
+                    "$ref": "#/$defs/MaintenanceFileInfo"
+                  },
+                  "title": "Files",
+                  "type": "array"
+                },
+                "kind": {
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "maintenance_id": {
+                  "title": "Maintenance Id",
+                  "type": "integer"
+                },
+                "maintenance_uuid": {
+                  "default": "",
+                  "title": "Maintenance Uuid",
+                  "type": "string"
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Notes"
+                },
+                "occurred_at": {
+                  "title": "Occurred At",
+                  "type": "number"
+                },
+                "occurred_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Occurred At Iso"
+                },
+                "state": {
+                  "default": "active",
+                  "title": "State",
+                  "type": "string"
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Title"
+                }
+              },
+              "required": [
+                "maintenance_id",
+                "equipment",
+                "kind",
+                "occurred_at"
+              ],
+              "title": "MaintenanceInfo",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "attach_maintenance_file",
+            "request": {
+              "description": "Metadata for a file upload. The file itself is the request body (Codec.RAW).",
+              "properties": {
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Description"
+                },
+                "file_name": {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "title": "File Name",
+                  "type": "string"
+                },
+                "maintenance_id": {
+                  "title": "Maintenance Id",
+                  "type": "integer"
+                },
+                "media_type": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Media Type"
+                },
+                "meta": {
+                  "additionalProperties": true,
+                  "default": {},
+                  "title": "Meta",
+                  "type": "object"
+                },
+                "role": {
+                  "default": "data",
+                  "title": "Role",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "maintenance_id",
+                "file_name"
+              ],
+              "title": "AttachMaintenanceFile",
+              "type": "object"
+            },
+            "request_codec": "raw",
+            "response": {
+              "properties": {
+                "created_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At"
+                },
+                "created_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At Iso"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Description"
+                },
+                "file_id": {
+                  "title": "File Id",
+                  "type": "integer"
+                },
+                "file_name": {
+                  "title": "File Name",
+                  "type": "string"
+                },
+                "maintenance_id": {
+                  "title": "Maintenance Id",
+                  "type": "integer"
+                },
+                "media_type": {
+                  "title": "Media Type",
+                  "type": "string"
+                },
+                "meta": {
+                  "additionalProperties": true,
+                  "default": {},
+                  "title": "Meta",
+                  "type": "object"
+                },
+                "role": {
+                  "default": "data",
+                  "title": "Role",
+                  "type": "string"
+                },
+                "sha256": {
+                  "title": "Sha256",
+                  "type": "string"
+                },
+                "size_bytes": {
+                  "title": "Size Bytes",
+                  "type": "integer"
+                },
+                "state": {
+                  "default": "active",
+                  "title": "State",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_id",
+                "maintenance_id",
+                "file_name",
+                "media_type",
+                "size_bytes",
+                "sha256"
+              ],
+              "title": "MaintenanceFileInfo",
+              "type": "object"
+            },
+            "response_codec": "json"
+          },
+          {
+            "name": "maintenance_file",
+            "request": {
+              "properties": {
+                "file_id": {
+                  "title": "File Id",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "file_id"
+              ],
+              "title": "MaintenanceFileId",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "created_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At"
+                },
+                "created_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At Iso"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Description"
+                },
+                "file_id": {
+                  "title": "File Id",
+                  "type": "integer"
+                },
+                "file_name": {
+                  "title": "File Name",
+                  "type": "string"
+                },
+                "maintenance_id": {
+                  "title": "Maintenance Id",
+                  "type": "integer"
+                },
+                "media_type": {
+                  "title": "Media Type",
+                  "type": "string"
+                },
+                "meta": {
+                  "additionalProperties": true,
+                  "default": {},
+                  "title": "Meta",
+                  "type": "object"
+                },
+                "role": {
+                  "default": "data",
+                  "title": "Role",
+                  "type": "string"
+                },
+                "sha256": {
+                  "title": "Sha256",
+                  "type": "string"
+                },
+                "size_bytes": {
+                  "title": "Size Bytes",
+                  "type": "integer"
+                },
+                "state": {
+                  "default": "active",
+                  "title": "State",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_id",
+                "maintenance_id",
+                "file_name",
+                "media_type",
+                "size_bytes",
+                "sha256"
+              ],
+              "title": "MaintenanceFileInfo",
+              "type": "object"
+            },
+            "response_codec": "raw"
+          },
+          {
+            "name": "retire_maintenance_file",
+            "request": {
+              "properties": {
+                "file_id": {
+                  "title": "File Id",
+                  "type": "integer"
+                },
+                "retire": {
+                  "default": true,
+                  "title": "Retire",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "file_id"
+              ],
+              "title": "RetireMaintenanceFile",
+              "type": "object"
+            },
+            "request_codec": "json",
+            "response": {
+              "properties": {
+                "created_at": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At"
+                },
+                "created_at_iso": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Created At Iso"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Description"
+                },
+                "file_id": {
+                  "title": "File Id",
+                  "type": "integer"
+                },
+                "file_name": {
+                  "title": "File Name",
+                  "type": "string"
+                },
+                "maintenance_id": {
+                  "title": "Maintenance Id",
+                  "type": "integer"
+                },
+                "media_type": {
+                  "title": "Media Type",
+                  "type": "string"
+                },
+                "meta": {
+                  "additionalProperties": true,
+                  "default": {},
+                  "title": "Meta",
+                  "type": "object"
+                },
+                "role": {
+                  "default": "data",
+                  "title": "Role",
+                  "type": "string"
+                },
+                "sha256": {
+                  "title": "Sha256",
+                  "type": "string"
+                },
+                "size_bytes": {
+                  "title": "Size Bytes",
+                  "type": "integer"
+                },
+                "state": {
+                  "default": "active",
+                  "title": "State",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_id",
+                "maintenance_id",
+                "file_name",
+                "media_type",
+                "size_bytes",
+                "sha256"
+              ],
+              "title": "MaintenanceFileInfo",
               "type": "object"
             },
             "response_codec": "json"
@@ -27731,10 +29749,12 @@
           "publish": "experiment.driver.pub",
           "request_pattern": "experiment.driver.req.*",
           "requests": {
+            "add_maintenance": "experiment.driver.req.add_maintenance",
             "add_measurement": "experiment.driver.req.add_measurement",
             "add_rheed_box": "experiment.driver.req.add_rheed_box",
             "anneal": "experiment.driver.req.anneal",
             "approve_sequence": "experiment.driver.req.approve_sequence",
+            "attach_maintenance_file": "experiment.driver.req.attach_maintenance_file",
             "attach_measurement_file": "experiment.driver.req.attach_measurement_file",
             "auto_align_center_mask": "experiment.driver.req.auto_align_center_mask",
             "begin_adjust_rheed_gain": "experiment.driver.req.begin_adjust_rheed_gain",
@@ -27768,6 +29788,7 @@
             "get_current_temperature": "experiment.driver.req.get_current_temperature",
             "get_experiment": "experiment.driver.req.get_experiment",
             "get_growth": "experiment.driver.req.get_growth",
+            "get_maintenance": "experiment.driver.req.get_maintenance",
             "get_measurement": "experiment.driver.req.get_measurement",
             "get_mfc_status": "experiment.driver.req.get_mfc_status",
             "get_project": "experiment.driver.req.get_project",
@@ -27784,6 +29805,7 @@
             "list_experiments": "experiment.driver.req.list_experiments",
             "list_growths": "experiment.driver.req.list_growths",
             "list_laser_tests": "experiment.driver.req.list_laser_tests",
+            "list_maintenance": "experiment.driver.req.list_maintenance",
             "list_measurements": "experiment.driver.req.list_measurements",
             "list_projects": "experiment.driver.req.list_projects",
             "list_records": "experiment.driver.req.list_records",
@@ -27792,6 +29814,7 @@
             "list_snapshots": "experiment.driver.req.list_snapshots",
             "list_substrates": "experiment.driver.req.list_substrates",
             "list_target_preablation": "experiment.driver.req.list_target_preablation",
+            "maintenance_file": "experiment.driver.req.maintenance_file",
             "measurement_file": "experiment.driver.req.measurement_file",
             "move_mask_to_position": "experiment.driver.req.move_mask_to_position",
             "move_rheed_to_position": "experiment.driver.req.move_rheed_to_position",
@@ -27809,6 +29832,8 @@
             "resume_substrate": "experiment.driver.req.resume_substrate",
             "retire_experiment": "experiment.driver.req.retire_experiment",
             "retire_growth": "experiment.driver.req.retire_growth",
+            "retire_maintenance": "experiment.driver.req.retire_maintenance",
+            "retire_maintenance_file": "experiment.driver.req.retire_maintenance_file",
             "retire_measurement": "experiment.driver.req.retire_measurement",
             "retire_measurement_file": "experiment.driver.req.retire_measurement_file",
             "retire_project": "experiment.driver.req.retire_project",
@@ -27851,6 +29876,7 @@
             "unload_substrate": "experiment.driver.req.unload_substrate",
             "update_experiment": "experiment.driver.req.update_experiment",
             "update_growth": "experiment.driver.req.update_growth",
+            "update_maintenance": "experiment.driver.req.update_maintenance",
             "update_measurement": "experiment.driver.req.update_measurement",
             "update_project": "experiment.driver.req.update_project",
             "update_record": "experiment.driver.req.update_record",

@@ -50,8 +50,19 @@ from .payloads.experiment import (
     SetTargetPreablation,
     TargetPreablation,
     TargetPreablationList,
+    AddMaintenance,
     AddMeasurement,
     Anneal,
+    AttachMaintenanceFile,
+    ListMaintenance,
+    MaintenanceFileId,
+    MaintenanceFileInfo,
+    MaintenanceId,
+    MaintenanceInfo,
+    MaintenanceList,
+    RetireMaintenance,
+    RetireMaintenanceFile,
+    UpdateMaintenance,
     AttachMeasurementFile,
     AutoAlignMaskCenter,
     BeginSetLaserPower,
@@ -281,7 +292,9 @@ DRIVER = Capability(
         Op("get_growth", GrowthId, GrowthInfo,
            doc="One growth with its layers and every train (fire): pulses asked and fired, "
                "slot and material, the sample angle, the mask at both ends, temperature and "
-               "pressure at both ends, the excimer's energy. The recording holds the full detail."),
+               "pressure at both ends, the excimer's energy. The recording holds the full detail. "
+               "maintenance_since lists chamber maintenance done after it started (a gauge "
+               "re-zeroed...): its readings from that equipment are on the calibration before."),
         Op("update_growth", UpdateGrowth, GrowthInfo,
            doc="File a growth under the right project, add notes, or correct the pyrometer "
                "emissivity. What happened (layers, trains) is not editable.", journal=True),
@@ -336,6 +349,34 @@ DRIVER = Capability(
         Op("measurement_file", MeasurementFileId, MeasurementFileInfo, response_codec=Codec.RAW,
            doc="An attached file's bytes, exactly as uploaded."),
         Op("retire_measurement_file", RetireMeasurementFile, MeasurementFileInfo, journal=True,
+           doc="Hide a mistaken upload. The bytes stay on disk."),
+
+        # --- chamber maintenance history: calibrations and repairs, change points.
+        Op("add_maintenance", AddMaintenance, MaintenanceInfo, journal=True,
+           doc="Log maintenance done on the chamber: a gauge re-zeroed or spanned, the "
+               "pyrometer recalibrated, a valve re-homed, a target changed, a bake. It "
+               "belongs to the chamber, not to a sample, and is a change point: growths "
+               "from before it list it in maintenance_since. Put before/after values in "
+               "`detail`; attach the results (data, plots, a write-up) with "
+               "attach_maintenance_file. occurred_at back-fills an earlier one."),
+        Op("get_maintenance", MaintenanceId, MaintenanceInfo,
+           doc="One maintenance entry, with its files."),
+        Op("list_maintenance", ListMaintenance, MaintenanceList,
+           doc="The chamber's maintenance history, newest first; filter by equipment, "
+               "kind and when it was done (since/until on occurred_at)."),
+        Op("update_maintenance", UpdateMaintenance, MaintenanceInfo, journal=True,
+           doc="Correct an entry's title, notes, detail or when it was done. The "
+               "equipment and kind are what the entry is: retire it and log the right one."),
+        Op("retire_maintenance", RetireMaintenance, MaintenanceInfo, journal=True,
+           doc="Hide an entry logged by mistake; it stops being a change point. Nothing "
+               "is deleted; retire=false restores it."),
+        Op("attach_maintenance_file", AttachMaintenanceFile, MaintenanceFileInfo,
+           request_codec=Codec.RAW, journal=True,
+           doc="Attach a file to a maintenance entry: calibration data (CSV), a plot, a "
+               "write-up. The request body is the file itself, kept byte for byte."),
+        Op("maintenance_file", MaintenanceFileId, MaintenanceFileInfo, response_codec=Codec.RAW,
+           doc="An attached maintenance file's bytes, exactly as uploaded."),
+        Op("retire_maintenance_file", RetireMaintenanceFile, MaintenanceFileInfo, journal=True,
            doc="Hide a mistaken upload. The bytes stay on disk."),
 
         # --- snapshots: a still from a camera, kept with the growth it belongs to.

@@ -444,6 +444,17 @@ class GrowthLayerInfo(BaseModel):
     pressure_max: float | None = None
 
 
+class MaintenanceRef(BaseModel):
+    """A maintenance entry, in short: what get_growth names as done since a growth."""
+
+    maintenance_id: int
+    equipment: str
+    kind: str
+    occurred_at: float
+    occurred_at_iso: str | None = None
+    title: str | None = None
+
+
 class GrowthInfo(BaseModel):
     """One growth: a sequence run, the depositions made on one sample (until it is
     finished, another sample is grown on, or 12 h pass with no fire; however many
@@ -487,6 +498,10 @@ class GrowthInfo(BaseModel):
     n_trains: int = Field(0, description="Laser trains in it, pre-ablations included")
     trains: list[GrowthTrainInfo] = Field(
         default_factory=list, description="get_growth only: list_growths leaves it empty (see n_trains)")
+    maintenance_since: list[MaintenanceRef] = Field(
+        default_factory=list,
+        description="Chamber maintenance done after this growth started (list_maintenance), oldest "
+                    "first: its readings from that equipment are on the calibration before each")
 
 
 class GrowthList(BaseModel):
@@ -1697,6 +1712,115 @@ class RetireMeasurement(BaseModel):
     retire: bool = True
 
 
+# --- chamber maintenance history ---------------------------------------------------
+# What was done to the chamber, not to a sample: a gauge re-zeroed, the pyrometer
+# recalibrated, a valve re-homed, a target changed, a bake. Each entry is a change point
+# (GrowthInfo.maintenance_since) and carries its results: before/after values in
+# `detail`, files (calibration data, plots, a write-up) with attach_maintenance_file.
+
+
+class AddMaintenance(BaseModel):
+    equipment: str = Field(min_length=1, max_length=100,
+                           description="The part, as the lab names it: CDG10, MFC1, pyrometer, bypass valve. "
+                                       "Equipment and kind match regardless of case")
+    kind: str = Field(min_length=1, max_length=50,
+                      description="zero, span, recalibration, replace, rehome, target_change, bake, "
+                                  "clean, other; free text beyond those")
+    occurred_at: float | None = Field(None, description="When it was done, epoch s; default now. "
+                                                        "Set it to back-fill an earlier one")
+    title: str | None = None
+    notes: str | None = None
+    detail: dict = Field(default_factory=dict,
+                         description='Named results, e.g. {"uhv_reading_torr": {"before": 1.7e-3, '
+                                     '"after": 6.7e-4}}')
+
+
+class MaintenanceId(BaseModel):
+    maintenance_id: int
+
+
+class MaintenanceFileInfo(BaseModel):
+    file_id: int
+    maintenance_id: int
+    file_name: str
+    media_type: str
+    size_bytes: int
+    sha256: str
+    #: "data" (CSV, a calibration export), "image" (a plot), "report" (a write-up),
+    #: "other"; free text beyond those.
+    role: str = "data"
+    description: str | None = None
+    meta: dict = {}
+    created_at: float | None = None
+    created_at_iso: str | None = None
+    state: str = "active"
+
+
+class MaintenanceInfo(BaseModel):
+    maintenance_id: int
+    maintenance_uuid: str = ""
+    equipment: str
+    kind: str
+    occurred_at: float
+    occurred_at_iso: str | None = None
+    title: str | None = None
+    notes: str | None = None
+    detail: dict = {}
+    #: Who logged it: the account, or the agent (mcp:...).
+    actor: str | None = None
+    files: list[MaintenanceFileInfo] = []
+    created_at: float | None = None
+    created_at_iso: str | None = None
+    state: str = "active"
+
+
+class ListMaintenance(ListQuery):
+    """`since`/`until` bound when it was done (occurred_at)."""
+
+    equipment: str | None = None
+    kind: str | None = None
+
+
+class MaintenanceList(BaseModel):
+    entries: list[MaintenanceInfo] = []
+    page: PageInfo = PageInfo()
+
+
+class UpdateMaintenance(BaseModel):
+    maintenance_id: int
+    title: str | None = None
+    notes: str | None = None
+    #: Replaces the whole dict; None leaves it alone.
+    detail: dict | None = None
+    occurred_at: float | None = None
+
+
+class RetireMaintenance(BaseModel):
+    maintenance_id: int
+    retire: bool = True
+
+
+class AttachMaintenanceFile(BaseModel):
+    """Metadata for a file upload. The file itself is the request body (Codec.RAW)."""
+
+    maintenance_id: int
+    file_name: str = Field(min_length=1, max_length=255)
+    #: Guessed from the file name when left out; application/octet-stream if unknown.
+    media_type: str | None = None
+    role: str = "data"
+    description: str | None = None
+    meta: dict = {}
+
+
+class MaintenanceFileId(BaseModel):
+    file_id: int
+
+
+class RetireMaintenanceFile(BaseModel):
+    file_id: int
+    retire: bool = True
+
+
 # --- snapshots ---------------------------------------------------------------------
 
 #: The stages of a growth a snapshot is taken at. A fixed list so snapshots compare
@@ -1764,6 +1888,18 @@ __all__ = [
     "LogEntry",
     "AddMeasurement",
     "AttachMeasurementFile",
+    "AddMaintenance",
+    "AttachMaintenanceFile",
+    "ListMaintenance",
+    "MaintenanceFileId",
+    "MaintenanceFileInfo",
+    "MaintenanceId",
+    "MaintenanceInfo",
+    "MaintenanceList",
+    "MaintenanceRef",
+    "RetireMaintenance",
+    "RetireMaintenanceFile",
+    "UpdateMaintenance",
     "MeasurementFileId",
     "MeasurementFileInfo",
     "MeasurementSeries",

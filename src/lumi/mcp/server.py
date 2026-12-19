@@ -542,6 +542,10 @@ says which nodes are up -- a call that times out usually means its node is not.
 Reading the history -- the growth database through experiment.driver: list_projects,
 list_substrates, list_samples, get_sample, sample_history (every step a sample went
 through), list_records, list_measurements (measurements joined to the growth conditions).
+The chamber's maintenance history (list_maintenance; add_maintenance and
+attach_maintenance_file to log a calibration or repair with its results) is a series of
+change points: get_growth's maintenance_since names what was done after a growth, so its
+readings from that equipment are on the calibration before.
 A record's record_name is the name of its recording: storage.archive.recording_info
 gives its frames and log columns, recording_frame_jpeg a frame to look at,
 recording_integration the RHEED oscillation traces, recording_log the chamber log

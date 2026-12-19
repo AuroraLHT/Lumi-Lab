@@ -128,6 +128,12 @@ async def main(args: argparse.Namespace) -> None:
             max_bytes=int(settings.experiment.get("snapshot_max_bytes", SNAPSHOT_MAX_BYTES)),
             limit_setting="experiment.snapshot_max_bytes",
         ),
+        maintenance_store=MeasurementFileStore(
+            settings.experiment.get("maintenance_files_path")
+            or str(Path(growth_db.db_path).parent / "maintenance_files"),
+            max_bytes=int(settings.experiment.get("maintenance_file_max_bytes", 15 * 1024 * 1024)),
+            limit_setting="experiment.maintenance_file_max_bytes",
+        ),
         pressure_by_hand=bool(settings.experiment.pressure_by_hand),
     )
     await handler.load_calibration()
