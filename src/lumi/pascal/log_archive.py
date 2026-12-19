@@ -34,6 +34,9 @@ NAME_RE = re.compile(r"(\d{8})_(\d{6})")
 HALF_DAY = 12 * 3600
 #: Parsed files kept in memory. A session's log is a few MB of text.
 CACHE_FILES = 8
+#: Slack on the cheap overlap test (`LogArchive._may_overlap`): clock and DST slop
+#: between a file's name, its rows and its modification time.
+OVERLAP_SLACK_S = 3600
 
 
 def time_of_day(text: str | bytes) -> int | None:
@@ -158,6 +161,24 @@ class LogArchive:
             self._info_cache[name] = (key, out)
         return {**out, "live": self._is_live(path)}
 
+    def _may_overlap(self, name: str, since: float | None, until: float | None) -> bool:
+        """Whether a file can hold rows in the window, from its name and modification
+        time alone: no row is earlier than the time in its name, nor later than its last
+        write. A window over a folder of months of logs read every file's time column
+        (`info`) before this, and timed out (the 10 s op limit, 2026-12-18)."""
+        path = self.path(name)
+        if since is not None and path.stat().st_mtime + OVERLAP_SLACK_S < since:
+            return False
+        m = NAME_RE.search(name)
+        if until is not None and m:
+            try:
+                named = dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S").timestamp()
+            except ValueError:
+                return True
+            if named - OVERLAP_SLACK_S > until:
+                return False
+        return True
+
     # --- a whole file, parsed
 
     def _load(self, name: str) -> dict:
@@ -209,6 +230,8 @@ class LogArchive:
         else:
             names = []
             for name in reversed(self.names()):  # oldest first, so `files` reads in order
+                if not self._may_overlap(name, since, until):
+                    continue
                 info = self.info(name)
                 start, end = info.get("start"), info.get("end")
                 if start is None:
