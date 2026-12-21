@@ -714,3 +714,8 @@ async def test_list_roles_offers_the_predefined_roles_even_when_unassigned(handl
     roles = await handler.list_roles(Empty())
     assert roles.roles == {}
     assert MASK_CENTER_ROLE in {spec.role for spec in roles.known}
+    # The beam-path references are offered too, but nothing waits for them: only the
+    # mask centre is worth a warning while it is untagged.
+    assert {"holder-screw-1", "holder-screw-4", "rheed-beam-start", "rheed-beam-end"} \
+        <= {spec.role for spec in roles.known}
+    assert [spec.role for spec in roles.known if spec.required] == [MASK_CENTER_ROLE]

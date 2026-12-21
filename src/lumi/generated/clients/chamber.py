@@ -4,7 +4,7 @@
 # Editing this file by hand will be overwritten, and `lumi-codegen --check` (which
 # CI runs) will fail. Change the contract instead.
 #
-# contract_hash: 4b802146c2eaa172
+# contract_hash: f1f0ac8adad48796
 
 """Generated clients for the chamber node."""
 
@@ -555,7 +555,7 @@ class ChamberFiducialClient(CapabilityClient):
         return await self.call("remove_role", req)  # type: ignore[return-value]
 
     async def list_roles(self) -> RoleMap:
-        """Every role -> marker_id assignment, plus `known`: the predefined roles something in the system reads, to offer as choices when tagging."""
+        """Every role -> marker_id assignment, plus `known`: the predefined roles, to offer as choices when tagging. Those with `required` are ones an automated step cannot run without."""
         return await self.call("list_roles")  # type: ignore[return-value]
 
     async def on_stats(
