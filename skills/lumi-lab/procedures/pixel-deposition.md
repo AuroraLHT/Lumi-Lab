@@ -19,7 +19,9 @@ aligned by `auto_align_center_mask` rather than by a person.
    substrate needs a name first: ask the person unless the project's convention is known,
    and pass it as `substrate_name` (`reference/records.md`). Read the size off the
    chamber camera (SKILL.md §3). **Snapshot: chamber `start`**, sample shutter away,
-   carousel at Clear.
+   carousel at Clear. With the camera like this, turn the stage until the holder
+   screws sit on their markers: the RHEED starting angle
+   (`procedures/rheed-beam-path-check.md`).
 3. **Pre-ablation amounts:** `list_target_preablation` for the target; not listed → ask
    the person and `set_target_preablation`. Never an amount from memory.
 4. **Laser test** if none `today`, as in `film-deposition.md` step 4. Then excimer
@@ -31,12 +33,13 @@ aligned by `auto_align_center_mask` rather than by a person.
 
 ## Heating, RHEED and the mask
 
-6. **Heat:** heater already on → as in `film-deposition.md` step 6. Otherwise
+6. **Heat:** sample stage moved by hand since the heating laser was last aligned → remind
+   the person to re-align it first. Heater already on → as in `film-deposition.md` step 6. Otherwise
    `initiate_heating_laser` (heater key, start, threshold on in
    `chamber_state.heater`). Then `to_temperature` at the substrate's ramp rate,
    `wait: false`. Excimer stays in standby.
 7. **RHEED on the ramp:** once above 350 °C, `procedures/rheed-azimuth-alignment.md`,
-   gates A–H in order (skipped while the RHEED is down for maintenance). Then
+   gates A–I in order (skipped while the RHEED is down for maintenance). Then
    `rheed_standby` if the first fire is more than ~5 min away.
 8. **At temperature:** poll until within 10 °C, task ok. **Snapshot: chamber `heated`.**
 9. **Align the mask** (below), now that the holder has expanded.
@@ -73,7 +76,8 @@ aligned by `auto_align_center_mask` rather than by a person.
 
 19. **Cool:** excimer `laser_standby`, `rheed_standby`, `cool_down` at the substrate's
     ramp rate in the right atmosphere, task ok. Poll until 165 °C or less.
-    **Snapshot: chamber `cooled`.**
+    **Snapshot: chamber `cooled`.** HZO: the azimuth scan near 350 °C
+    (`film-deposition.md`, last section).
 20. **Heater off:** `turn_off_heating_laser`, only now (SKILL.md §1); threshold, start
     and key all off in `chamber_state.heater`. Then `rheed_off`.
 21. **End of the session** (SKILL.md §2), in order: `laser_off`, `release_laser` if you

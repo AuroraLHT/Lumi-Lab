@@ -64,7 +64,9 @@ more than a missing one. Background: [Sample tracking](https://github.com/Aurora
   in `detail`, and the results (data, plots, a write-up) with `attach_maintenance_file`.
   Use `list_maintenance` to see what is logged before adding a duplicate. When you
   compare readings across a change point (`maintenance_since`), say which calibration
-  each was on.
+  each was on. After a gauge re-zero, an old recipe's pressure is on the old zero: work out
+  the setpoint on the new one, agree it with the person, and write both and the reason in
+  the growth's notes.
 - **[thumb]** There is no fixed naming convention for projects, recordings or
   measurement `kind`s. Ask the user what to call a new project, and before inventing a
   measurement `kind`, check `list_measurements` for one already in use for the same

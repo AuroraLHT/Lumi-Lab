@@ -71,12 +71,39 @@ Never cover or replace the operator's boxes: add yours beside them. A box that m
 `remove_rheed_box` and draw it again, before `start_storage` (removal is refused while
 recording, since it cuts the trace). Say which boxes you drew, with their labels.
 
+## Charging
+
+An insulating substrate (e.g. sapphire) charges under the beam while it is too cold to
+conduct: the specular drifts by itself, with the stage angle and the deflection fixed.
+Positions measured then are not reliable, so do not align on them. Compare two frames a few
+minutes apart, with nothing touched in between: a gun Z or stage moved by hand shifts the
+specular too, so ask. If it drifts, raise the temperature in 50 °C steps, within the ramp
+and substrate limits, until it stops.
+
+## A thin layer heated after growth
+
+On a ramp after a thin seed layer, watch the pattern: the film's rods fading while the
+substrate's come back means the layer is breaking up into islands (dewetting). Hold the
+temperature and ask the person before going on.
+
+## Measuring a rod spacing or a lattice parameter
+
+1. Correct the camera's roll first: rotate the frame until the streaks are vertical.
+2. Use the same rotation and the same pixel calibration for the substrate and the film. The
+   substrate's known spacing, on the same stage angle, is the calibration.
+3. Substrate spots: 2D centroids. Film streaks: peaks of the column profile.
+4. Take the distance between the +1 and −1 rods (and +2 and −2), not from the specular to
+   one side: an error in the specular's position cancels.
+5. Film ÷ substrate spacing is the inverse ratio of the in-plane lattice spacings. Give the
+   scatter between frames with it.
+
 ## Using the simulator
 
 - Leave `screen` out: you get the lab camera's own geometry, so the result lines up with
   `rheed.camera.image` and recorded frames.
 - Compare **positions**, using `rheed_spots` (the labelled spot list). Do not compare
-  brightness: the model is kinematic, so intensities are only qualitative.
+  brightness: the model is kinematic, so intensities are only qualitative. They do tell
+  whether one side's rod is weak by itself: check before calling a pattern asymmetric.
 - It has no Kikuchi lines, no refraction (real spots near the shadow edge sit a little
   lower than predicted; 10–30 px off is normal), no inelastic background.
   Details: [RHEED simulation §13](https://github.com/AuroraLHT/Lumi-Lab/blob/main/docs/RHEED_SIMULATION.md#13-what-it-leaves-out).
