@@ -354,7 +354,11 @@ Stop and ask the person when any of these happen:
 - `procedures/film-deposition.md`, `procedures/pixel-deposition.md`: the growths.
 - `reference/materials.md`: the laser settings and substrates.
 - `reference/rheed.md`: reading patterns and oscillations; using the simulator.
-- `procedures/rheed-azimuth-alignment.md`: turning the sample to a crystal direction.
+- `procedures/rheed-azimuth-alignment.md`: finding the beam, turning the sample to a
+  crystal direction, tuning the deflection and filament.
+- `procedures/rheed-beam-path-check.md`: the rough RHEED angle at the start of a run, from
+  the holder screws and their markers on the chamber camera; making those markers after
+  the gun or the holder stage was touched.
 - `procedures/sequences.md`: step lists pld-service runs (wedges, combinatorial runs).
 - `reference/laser.md`: the daily laser test and how the energy is set.
 - `reference/temperature.md`: what the pyrometer reads, its emissivity history,

@@ -24,6 +24,8 @@ with `get_target_name_by_id` now; slots change when targets are swapped.
    pass it as `substrate_name` (`reference/records.md`). Read the size off the chamber
    camera first (SKILL.md §3); the size sets the ramp limit.
    **Snapshot: chamber `start`**, with the sample shutter away and the carousel at Clear.
+   With the camera like this, turn the stage until the holder screws sit on their
+   markers: the RHEED starting angle (`procedures/rheed-beam-path-check.md`).
 3. **Pre-ablation amounts:** `list_target_preablation`, now, for every layer's material.
    One not listed: ask the person how many pulses and at what rate (0 = never) and
    `set_target_preablation`. Use the stored amount; never one from memory or a past run.
@@ -46,8 +48,8 @@ with `get_target_name_by_id` now; slots change when targets are swapped.
    start and threshold on). Then `to_temperature` to the first layer's temperature at the
    substrate's ramp rate (SKILL.md §1), `wait: false`. Excimer stays in standby.
 7. **RHEED alignment on the ramp:** once the temperature is above 350 °C,
-   `procedures/rheed-azimuth-alignment.md`, gates A–H in order. If the setpoint is
-   reached before gate H, or the chamber was already at it, do the gates at
+   `procedures/rheed-azimuth-alignment.md`, gates A–I in order. If the setpoint is
+   reached before gate I, or the chamber was already at it, do the gates at
    temperature (no need to hold or redo the ramp). Call `to_temperature` in step 6
    anyway, also at the present temperature: step 8 checks its task. Then `rheed_standby` if
    the first fire is more than ~5 min away. (Skipped while the RHEED is down for

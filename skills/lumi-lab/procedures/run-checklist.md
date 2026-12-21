@@ -23,6 +23,9 @@ chamber reads back what the step meant (temperature, pressure, position, pulses)
 - [ ] Lab alive: list_nodes, check_mi_mode (on), check_logging_alive, get_pump_status,
       get_valve_status, is_motor_free
 - [ ] Substrate registered or resumed, named; size from the webcam
+- [ ] Azimuth markers (procedures/rheed-beam-path-check.md): roles tagged, gun X 0 mm, stage
+      turned until the holder screws sit on theirs — starting angles ___ / ___ (+180)
+      (missing: person reminded to create them)
 - [ ] Snapshot chamber `start` (shutter away) — id
 - [ ] Pre-ablation amounts read (list_target_preablation) for every layer's material
 - [ ] Laser test today (list_laser_tests / begin → fire → confirm) — ratio
@@ -31,12 +34,13 @@ chamber reads back what the step meant (temperature, pressure, position, pulses)
 
 ## Heating and alignment
 - [ ] Heater found off → initiate_heating_laser (found on: told the person); to_temperature ___ °C at ___ °C/min, wait false — task id
-- [ ] Above 350 °C: RHEED alignment gates A–H (procedures/rheed-azimuth-alignment.md)
+- [ ] Above 350 °C: RHEED alignment gates A–I (procedures/rheed-azimuth-alignment.md)
   - [ ] A sim table  - [ ] B gun/clips  - [ ] C deflection  - [ ] D θ vs θ+180
   - [ ] E coarse, then the steepest reachable equivalent of the matched direction
   - [ ] F fine       - [ ] G symmetry    - [ ] H park + snapshot (lit spots vs specular)
   - [ ] rheed_spots redone at the measured incidence (gate D's number) — offsets ___
   - [ ] zero_sample asked (new substrate): done / declined
+  - [ ] I X/Y again on the specular, then the filament — X ___ Y ___ mA, ___ mA, ___ µA
 - [ ] rheed_standby (first fire > 5 min away)
 - [ ] At temperature (within 10 °C) — read back; snapshot chamber `heated` — id
 
