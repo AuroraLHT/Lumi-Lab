@@ -145,11 +145,15 @@ it got: tell the person, and do not retry blindly.
 
 The beam deflection (X/Y, `chamber.pld.set_rheed_deflection`) is yours: you find the beam
 on the sample yourself (`procedures/rheed-azimuth-alignment.md`), and call the person only
-when nothing shows after that search and the clip-clearing rotation. `rheed_off` takes
+when everything in gate C's list is done and nothing shows. You also judge the alignment
+yourself, against the three criteria there, and tell the person what you accepted. `rheed_off` takes
 about a minute from 25 kV / 1000 mA (67 s on 2026-12-09).
 
 Also by hand, with no tool: the RHEED beam position screws, incidence angle, camera gain
-and sample-stage adjustment, and pressing MOTOR ENABLE when `is_motor_free` says the holding lock is released. A
+and sample-stage adjustment, and pressing MOTOR ENABLE when `is_motor_free` says the holding
+lock is released (`release_control` first, or the button does nothing). **[hard]** After any
+hand move of the sample stage, remind the person to re-align the heating laser on the
+sample, before heating if possible. A
 Mask1 move or homing refused with `chamber_state.motion.sample_too_low` set means the sample
 sits below its height threshold: ask the person to raise it (by hand), do not retry.
 The pressure is set by pld-service itself under the default driver, control first, then
@@ -318,7 +322,8 @@ It does not stop the run by itself, unless the camera is the RHEED during a depo
 When the RHEED is down for maintenance, skip every RHEED snapshot and the RHEED pattern
 checks, and record without it (`reference/equipment.md`).
 
-Each is kept against the loaded sample and the chamber session. Look at each one
+Each is kept against the loaded sample and the chamber session (with no sample registered,
+only the session: also save the frames as files, named by stage angle). Look at each one
 (`snapshot_jpeg`): does it show what that stage should? Say what you saw in your report.
 A snapshot taken by mistake is hidden with `retire_snapshot`.
 

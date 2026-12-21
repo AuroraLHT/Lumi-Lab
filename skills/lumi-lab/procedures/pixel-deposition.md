@@ -33,7 +33,8 @@ aligned by `auto_align_center_mask` rather than by a person.
 
 ## Heating, RHEED and the mask
 
-6. **Heat:** heater already on → as in `film-deposition.md` step 6. Otherwise
+6. **Heat:** sample stage moved by hand since the heating laser was last aligned → remind
+   the person to re-align it first. Heater already on → as in `film-deposition.md` step 6. Otherwise
    `initiate_heating_laser` (heater key, start, threshold on in
    `chamber_state.heater`). Then `to_temperature` at the substrate's ramp rate,
    `wait: false`. Excimer stays in standby.
@@ -75,7 +76,8 @@ aligned by `auto_align_center_mask` rather than by a person.
 
 19. **Cool:** excimer `laser_standby`, `rheed_standby`, `cool_down` at the substrate's
     ramp rate in the right atmosphere, task ok. Poll until 165 °C or less.
-    **Snapshot: chamber `cooled`.**
+    **Snapshot: chamber `cooled`.** HZO: the azimuth scan near 350 °C
+    (`film-deposition.md`, last section).
 20. **Heater off:** `turn_off_heating_laser`, only now (SKILL.md §1); threshold, start
     and key all off in `chamber_state.heater`. Then `rheed_off`.
 21. **End of the session** (SKILL.md §2), in order: `laser_off`, `release_laser` if you

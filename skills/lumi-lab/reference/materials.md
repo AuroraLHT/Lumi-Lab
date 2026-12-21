@@ -47,7 +47,7 @@ The first ITO in Lumi. Project Lumi-ITO; substrates named `ITO-YSZ-NN`.
 | temperature | 700 °C (pyrometer emissivity 0.262), 5 min hold |
 | gas | O2 5e-3 Torr for heating, growth and cooling |
 | laser | EGY 216.5 mJ at the excimer ≈ 88 mJ at the meter (~2 J/cm²), 3 Hz |
-| pulses | 760 for ~30 nm, from a rate like LSMO's (114 pulses ≈ 4–5 nm); to be confirmed by XRR/XRD |
+| pulses | 760 → 59 nm by XRR, 0.78 Å/pulse. Do not size ITO from LSMO's rate: it is about half |
 | RHEED | streaky throughout; half-order streaks within ~25 pulses (`rheed.md`) |
 
 Raster check afterwards (no sample exposure: shutter closed, mask at 75 mm): 4 × 300
@@ -63,5 +63,5 @@ As ITO-YSZ-01 except:
 | --- | --- |
 | target | ITO, stored pre-ablation 222 pulses at 1 Hz |
 | laser | EGY 100 mJ (the floor) ≈ 45.8 mJ at the meter ≈ 1.04 J/cm², 3 Hz, right after a gas refill |
-| pulses | 1200 |
+| pulses | 1200 → 55 nm by XRR, 0.46 Å/pulse: the rate falls less than the fluence does |
 | RHEED | sharp streaks within ~1 min at the substrate's ±105/±211 px (epitaxial), faint extra streaks at about ±26/±79 px, no spots or rings |

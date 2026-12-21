@@ -38,6 +38,10 @@ spacing alone holds over several degrees around the axis.
   under `--use-legacy-mi-mode`). **[hard]** Never ask for a gain change: align with the
   gain as you find it. Stage tilt is not motorised. Call them only
   as the last resort, when gate C's whole list is done and nothing shows.
+- **[hard] The heating-laser spot follows any hand move of the sample stage.** After the
+  person moves it (height, tilt, aligning by eye, the beam-path alignment), remind them to
+  re-align the heating laser (LD) on the sample: before heating if possible, otherwise as
+  soon as the move is done. It is easily forgotten.
 
 ## Before: the substrate and the ramp
 
@@ -105,6 +109,10 @@ against ±181), not whether a pattern shows at all.
    streaming it, e.g. with the Deck closed; fixed by Lumi-Lab PR #50): say so, and judge
    from images instead (sum of the stretched-back counts in the same box, "Measuring
    spots"). A new box does not restart it.
+   **[hard]** Check the HV (`chamber_state.rheed`: `hv_on`, `emission_ua`, `last_alert`)
+   before every search or scan, about every 5 steps during it, and whenever a signal drops
+   to its baseline. With the HV lost the band near the shadow edge still shows, so the
+   image alone does not tell. Act on "HV lost", not on "link quiet".
 3. **Start at the marker angle**, if the run has one (`procedures/rheed-beam-path-check.md`):
    there the beam runs clear of the clips and roughly along the substrate's cut
    direction. If nothing shows there, try its + 180°, then go on to 4.
@@ -164,8 +172,11 @@ and if it stays dark, the direct beam and then the height, as below. Wait for th
    (`set_rheed_deflection`), in 5 mA steps, then 2–3 mA. Higher Y moves the spot up;
    lower Y moves it down into the band. X passes the beam only in a narrow window.
 3. Ask the person to lift the gun's Z back up and to align the sample to the beam roughly
-   by eye. At the right height the specular shows below the shadow edge. Then the exit
-   below, and gate D.
+   by eye. At the right height the specular shows below the shadow edge. Remind them to
+   re-align the heating laser on the sample. Then the exit below, and gate D.
+
+A fine adjustment of the gun's Z for intensity is made once, after a beam-path alignment.
+Do not ask for it on every run.
 
 **Exit:** the deflection X/Y in use, and the specular box's mean.
 
@@ -180,7 +191,10 @@ of the bright band, as seen; in the lab geometry about 224 px ≈ 3°, roughly l
 is what counts. `rotate_sample_by(180)`, measure again, and keep the steeper side for
 every later gate. The incidence changes smoothly with the angle on a tilted piece, so in
 gate E prefer, of the target's equivalent azimuths (one per period), the one with the
-steepest incidence, and note its own θ+180°.
+steepest incidence, and note its own θ+180°. One side shallow (the specular close under the
+edge)? Turn to the other before tuning anything: no deflection makes up for it.
+If θ+180° is dark, look at the chamber camera first: a clamp bar or screw may lie across
+the marked beam line there (gate C, item 3).
 If the specular shows over only part of the turn (Wobble, below), compare θ+180 for the
 part that shows. The in-plane rods repeat with the surface's rotational symmetry, so
 +180° is an equivalent azimuth for 2-, 4- and 6-fold surfaces (for 3-fold, e.g.
@@ -227,7 +241,8 @@ say so, and still ask.
 list its equivalent azimuths: the matched angle + n × the period (60° for fcc(111)
 ⟨1-10⟩, 90° for a 4-fold surface), and each one's +180°. At each that a clip does not
 block, measure the specular's px below the shadow edge (as in gate D), and go on with
-the steepest. Doing this after the fine scan costs a second fine scan.
+the steepest. A dark one: compare the chamber camera with the marked beam line, and write
+it down as blocked only if something lies across the line. Doing this after the fine scan costs a second fine scan.
 
 **Exit:** the angle (±5°) where the measured offsets match the target's, both sides;
 the px below the edge at each reachable equivalent, and the one kept.
@@ -268,7 +283,10 @@ is then only a presence test: each first-order side clearly above the background
 
 Park at the angle of your one-direction series whose L−R is nearest the simulator's
 on-axis value, with **both** first-order spots lit. One spot dim, even at the right
-L−R, means slightly off axis or too shallow a beam (back to gate D). If the two disagree
+L−R, means slightly off axis or too shallow a beam (back to gate D), unless the simulator
+itself makes that side much weaker: compare the two rods' `intensity` in `rheed_spots`. On
+some surfaces and directions one side is ten or more times weaker on axis; then go by the
+positions, and say so. If the two disagree
 on the real chamber (both spots lit only at an L−R well away from the simulator's, e.g.
 a tilted sample, or lit spots sitting at the `streak_max` heights rather than the rod
 crossings), do not choose yourself: show the person both angles with their L−R and
@@ -293,12 +311,17 @@ fails, do not park there: back to gate F (or D), or stop and ask.
 **Snapshot: RHEED `other`**, note = stage angle (from the log), the direction, the
 incidence (px below the edge) and the side kept, measured vs predicted rod offsets, L−R
 and the simulator's on-axis L−R, both peaks, the deflection, anything odd. Read
-temperature and pressure back. Show the person and let them accept, nudge (±0.25°, from
-the same side) or re-tune the beam. For a new substrate, ask whether to
-`chamber.pld.zero_sample` here (SKILL.md §3 "Sample zero"; where 0° goes is the
-person's call).
+temperature and pressure back.
 
-**Exit:** the snapshot id, the person's answer, and zero_sample done or declined.
+**You judge the park.** All three criteria hold: accept it, tell the person what you
+accepted and why (the numbers above, with the image), and go on without waiting. They can
+still nudge it (±0.25°, from the same side). Ask, and wait, only when the criteria disagree
+or one cannot be measured. For a new substrate, ask in the same message whether to
+`chamber.pld.zero_sample` here (SKILL.md §3 "Sample zero"; where 0° goes is the person's
+call); gate I need not wait for the answer.
+
+**Exit:** the snapshot id, your judgement on each criterion, and zero_sample done, declined
+or asked.
 
 ## Gate I. Re-tune X/Y, then the filament
 
@@ -317,10 +340,21 @@ angle. The order for intensity is always X/Y, then the azimuth, then the filamen
 4. **After every later pressure change**, look again and redo 2–3 if needed: the
    intensity falls as the pressure rises.
 
+**Gun X check, before the first deposition.** The film must grow where the beam looks, and
+clear of the clips' shadow. Step gun X (`set_rheed_gun_x`) from −2 to +2 mm in 0.25 mm
+steps, one image each, and return to 0 mm (read it back). It is a check, not a search for a
+better place, and needs no one's word.
+- 0 mm on the bright plateau, with the same pattern as the rest of it: good.
+- The whole pattern dimming along X, down to black: the beam is coming up to a clip. The
+  area it shadows gets little or no film.
+- 0 mm on that slope, or dark, or with another pattern than the plateau: tell the person;
+  the beam path needs checking (`procedures/rheed-beam-path-check.md`). **[hard]** Do not
+  grow at another gun X to get around it: the markers and the mask centre hold at 0 mm.
+
 Then `rheed_standby` if the first fire is more than ~5 min away.
 
-**Exit:** the final X/Y, filament and emission, and the specular box's mean, in the
-progress file.
+**Exit:** the final X/Y, filament and emission, the specular box's mean, and the gun X
+check's result, in the progress file.
 
 ## Pitfalls
 
@@ -328,7 +362,14 @@ progress file.
   deflection and filament moves as for rotations. `rotate_sample_to` blocks until the
   move ends, but calls in one parallel batch run at the same time: an image can be taken
   mid-move, and a box read before the move it was meant to follow, even with a wait in
-  the batch. Never put two moves in one parallel batch either.
+  the batch. Never put two moves in one parallel batch either. A read of several box
+  samples just after a move mixes frames from before and after it: use only the samples
+  whose `time` is after the move, or read again.
+- **A specular that drifts by itself** at a fixed angle and deflection, on an insulating
+  substrate, is charging: `reference/rheed.md` "Charging".
+- **If the person took control** during the alignment (the GUI): once you have it again,
+  read the angle, deflection, focus and filament back before going on; they may have
+  changed.
 - **Read the log's `Substrate` after every move** and use that angle in notes and
   snapshots. Larger moves sometimes land 1° past the request (15 → 16); small moves land
   right. Give `rotate_sample_to` angles in 0–360: a request for −0.5° landed at 0.4°.

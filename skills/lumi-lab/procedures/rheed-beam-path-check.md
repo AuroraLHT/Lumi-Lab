@@ -35,7 +35,8 @@ They hold only for the gun's physical X at 0 mm (`chamber_state.motion.rheed_gun
    markers there is no starting angle: the alignment scans from scratch (gate E). If the
    reference was never made, say so; whether to make it first is their call.
 2. `rheed_gun_x` reads 0 mm. If not, tell the person; **[hard]** never move it
-   (`set_rheed_gun_x`) without asking.
+   (`set_rheed_gun_x`) without asking, except for the check in gate I of the alignment,
+   which ends back at 0 mm.
 3. Chamber light on, carousel at Clear or Monitor, `chamber.camera.image`. Its size must be
    the markers' `frame_width` × `frame_height`; scale the positions if not. Find the four
    screws and compare the direction of the line between two of them with the same line
@@ -79,6 +80,7 @@ atmosphere the person names.
    (below) and draw it on the lights-on frame for the person.
 6. **The person moves the holder stage by hand** until the beam runs where they want it:
    over the middle of the substrate, clear of the clips. Nothing else moves meanwhile.
+   Remind them to re-align the heating laser on the sample after the last move.
    Then check the azimuth again (gate G: a hand move can turn or tilt the holder), X/Y
    again (gate I), and a new pair of frames. Repeat until they are satisfied.
 7. **The person makes the markers** and tags the roles above, on the last lights-on

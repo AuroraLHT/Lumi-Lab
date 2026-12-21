@@ -22,7 +22,8 @@ with `get_target_name_by_id` now; slots change when targets are swapped.
    `resume_substrate` if it is already in the database; never register one twice. A new
    substrate needs a name: ask the person unless the project's convention is known, and
    pass it as `substrate_name` (`reference/records.md`). Read the size off the chamber
-   camera first (SKILL.md §3); the size sets the ramp limit.
+   camera first (SKILL.md §3); the size sets the ramp limit (until the new one is
+   registered, the driver still uses the last substrate's).
    **Snapshot: chamber `start`**, with the sample shutter away and the carousel at Clear.
    With the camera like this, turn the stage until the holder screws sit on their
    markers: the RHEED starting angle (`procedures/rheed-beam-path-check.md`).
@@ -41,7 +42,9 @@ with `get_target_name_by_id` now; slots change when targets are swapped.
 
 ## Heating and alignment
 
-6. **Heat:** if the heater is already on when you get here (key, start and threshold
+6. **Heat:** if the sample stage was moved by hand since the heating laser was last
+   aligned (height, tilt, a beam-path alignment), remind the person to re-align the laser
+   on the sample first. If the heater is already on when you get here (key, start and threshold
    on in `chamber_state.heater`), do not initiate it again: write down the temperature
    and atmosphere you found and tell the person before going on (step 5 should have come
    first). Otherwise `initiate_heating_laser` (read `chamber_state.heater` back: key,
@@ -94,7 +97,7 @@ and finishing it after the first leaves nothing to grow the next on.
     watch). `anneal` if the stack calls for it, then `cool_down` at the substrate's ramp
     rate in the right atmosphere (O2 for oxides), task ok. Poll until
     `get_current_temperature` reads 165 °C or less. **Snapshot: chamber `cooled`**
-    (carousel at Clear).
+    (carousel at Clear). **HZO:** the azimuth scan below, on the way down.
 18. **Heater off:** `turn_off_heating_laser`, only now (SKILL.md §1). Read
     `chamber_state.heater` back: threshold, start and key all off.
 19. **Gun off and substrate done:** `rheed_off`, then `finish_substrate`.
@@ -104,3 +107,19 @@ and finishing it after the first leaves nothing to grow the next on.
 21. **Report:** `get_sample` (the layer stack should match the plan), `list_growths` for
     the sample (what each growth fired, its outcome), what each snapshot showed
     (`list_snapshots` for the sample), and any step skipped and why.
+
+## HZO: the azimuth scan on the cool-down
+
+After every HZO growth, near 350 °C on the way down. HZO can grow turned 15° in-plane on
+SrTiO3(001), and a frame at the growth angle alone cannot show it. Skip it only if the
+cool-down pressure is too high for the gun, or the RHEED is down; say so in the report.
+
+1. Poll the temperature every 1–2 min from ~420 °C: the chamber passes 350 °C quickly.
+2. `rheed_resume` by ~360–375 °C. HV on (`chamber_state.rheed`)?
+3. `rotate_sample_to` −35° from the aligned direction (0° after `zero_sample`; give the
+   angle in 0–360). Re-tune Y on the specular first, then X: the beam may have moved.
+4. Step up from −30° to +30° by 5°, always from the same side: move, then **snapshot:
+   RHEED `other`** with the angle in the note, one after the other (13 frames).
+5. `rheed_standby`, and carry on with the cool-down.
+6. Report the rod offsets at each angle against `rheed_spots` for the film and the
+   substrate: is there a second symmetric pattern near ±15°?

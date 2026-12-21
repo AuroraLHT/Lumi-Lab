@@ -31,6 +31,8 @@ chamber reads back what the step meant (temperature, pressure, position, pulses)
 - [ ] Laser test today (list_laser_tests / begin → fire → confirm) — ratio
 - [ ] Excimer to laser_standby (control ours) / mode read back (control not ours)
 - [ ] Gas: the person said ___; pressure control on → setpoint (wait) → read back ___
+- [ ] Sample stage moved by hand since the heating laser was last aligned? → person reminded
+      to re-align the laser on the sample
 
 ## Heating and alignment
 - [ ] Heater found off → initiate_heating_laser (found on: told the person); to_temperature ___ °C at ___ °C/min, wait false — task id
@@ -39,8 +41,10 @@ chamber reads back what the step meant (temperature, pressure, position, pulses)
   - [ ] E coarse, then the steepest reachable equivalent of the matched direction
   - [ ] F fine       - [ ] G symmetry    - [ ] H park + snapshot (lit spots vs specular)
   - [ ] rheed_spots redone at the measured incidence (gate D's number) — offsets ___
-  - [ ] zero_sample asked (new substrate): done / declined
+  - [ ] Park judged on all three criteria, person told why; zero_sample asked (new
+        substrate): done / declined
   - [ ] I X/Y again on the specular, then the filament — X ___ Y ___ mA, ___ mA, ___ µA
+  - [ ] Gun X check −2…+2 mm: 0 mm on the plateau; back at 0 mm
 - [ ] rheed_standby (first fire > 5 min away)
 - [ ] At temperature (within 10 °C) — read back; snapshot chamber `heated` — id
 
@@ -57,6 +61,7 @@ chamber reads back what the step meant (temperature, pressure, position, pulses)
 
 ## Finish
 - [ ] laser_standby; rheed_standby; cool_down — task ok
+- [ ] HZO: azimuth scan near 350 °C, −30…+30° in 5° steps — snapshot ids; rheed_standby
 - [ ] ≤ 165 °C read back; snapshot chamber `cooled` — id
 - [ ] turn_off_heating_laser; heater threshold, start, key all off (chamber_state)
 - [ ] rheed_off; finish_substrate
