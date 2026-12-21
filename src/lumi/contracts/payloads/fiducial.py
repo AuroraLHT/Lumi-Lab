@@ -167,25 +167,44 @@ class RoleQuery(BaseModel):
 
 
 class RoleSpec(BaseModel):
-    """A role the system itself consumes -- offered to the operator as a choice so it
-    is tagged by picking it, not by retyping (and mistyping) its name."""
+    """A predefined role -- offered to the operator as a choice so it is tagged by
+    picking it, not by retyping (and mistyping) its name."""
 
     role: str
     doc: str = ""
+    #: An automated step cannot run without it, so a UI warns while no marker has it.
+    #: False for a reference that people and agents look at.
+    required: bool = True
 
 
 #: The role mask-centre auto-alignment looks up: a marker on the sample's centre, the
 #: point the mask's slit should sit over at `center_mask_pos`.
 MASK_CENTER_ROLE = "mask-center"
 
-#: Roles something in the system reads. `set_role` still accepts any name -- these are
-#: the ones that do something.
+#: The holder screws as they sit with a substrate's cut direction along the RHEED beam,
+#: and the beam line across the holder. Turning the stage until the screws are back on
+#: their markers gives a later run its rough azimuth (the skill's
+#: `rheed-beam-path-check.md`). Nothing in the code reads them.
+BEAM_PATH_ROLES: tuple[RoleSpec, ...] = (
+    *(RoleSpec(role=f"holder-screw-{n}", required=False,
+               doc=f"Holder screw {n} of 4, clockwise from the top of the image, with the "
+                   "sample's cut direction along the RHEED beam: the rough azimuth for "
+                   "later runs.")
+      for n in range(1, 5)),
+    RoleSpec(role="rheed-beam-start", required=False,
+             doc="Where the RHEED beam comes onto the holder (the gun side)."),
+    RoleSpec(role="rheed-beam-end", required=False,
+             doc="Where the RHEED beam leaves the holder (the screen side)."),
+)
+
+#: The predefined roles. `set_role` still accepts any name.
 KNOWN_ROLES: tuple[RoleSpec, ...] = (
     RoleSpec(
         role=MASK_CENTER_ROLE,
         doc="The sample's centre. Mask-centre auto-alignment sweeps Mask1 and centres "
             "the slit on this marker.",
     ),
+    *BEAM_PATH_ROLES,
 )
 
 

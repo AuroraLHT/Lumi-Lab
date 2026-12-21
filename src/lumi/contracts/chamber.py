@@ -462,8 +462,9 @@ FIDUCIAL = Capability(
                "marker the role previously pointed at."),
         Op("remove_role", RoleQuery, Ack),
         Op("list_roles", Empty, RoleMap,
-           doc="Every role -> marker_id assignment, plus `known`: the predefined roles "
-               "something in the system reads, to offer as choices when tagging."),
+           doc="Every role -> marker_id assignment, plus `known`: the predefined "
+               "roles, to offer as choices when tagging. Those with `required` are ones an "
+               "automated step cannot run without."),
     ),
     stream=StreamSpec("stats", MarkerStatsSample),
 )

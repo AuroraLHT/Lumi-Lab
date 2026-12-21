@@ -9326,12 +9326,17 @@
             "response": {
               "$defs": {
                 "RoleSpec": {
-                  "description": "A role the system itself consumes -- offered to the operator as a choice so it\nis tagged by picking it, not by retyping (and mistyping) its name.",
+                  "description": "A predefined role -- offered to the operator as a choice so it is tagged by\npicking it, not by retyping (and mistyping) its name.",
                   "properties": {
                     "doc": {
                       "default": "",
                       "title": "Doc",
                       "type": "string"
+                    },
+                    "required": {
+                      "default": true,
+                      "title": "Required",
+                      "type": "boolean"
                     },
                     "role": {
                       "title": "Role",

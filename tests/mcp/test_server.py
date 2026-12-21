@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 
 import numpy as np
 import pytest
@@ -226,6 +227,12 @@ def test_the_chamber_driver_is_exposed_by_default_and_hidden_under_legacy_mi_mod
     assert not {t for t in default | legacy if t.startswith("chamber.mi_mode.")}
 
 
+def test_the_fiducial_markers_can_be_read_but_not_changed():
+    fiducial = {n.rpartition(".")[2]: t for n, t in tools().items() if n.startswith("chamber.fiducial.")}
+    assert set(fiducial) == {"list_markers", "marker_stats", "marker_history", "list_roles"}
+    assert all(t.annotations.read_only_hint is True for t in fiducial.values())
+
+
 def test_chamber_state_is_read_only_and_operations_are_not():
     available = tools()
     assert available["chamber.pld.chamber_state"].annotations.read_only_hint is True
@@ -255,3 +262,104 @@ async def test_the_agent_takes_chamber_control_only_when_nobody_holds_it():
     released = await server._on_call_tool(None, types.CallToolRequestParams(
         name="chamber.pld.release_control", arguments={}))
     assert not released.is_error and client.calls[0][0] == "release_control"
+
+
+class FakePld:
+    """chamber.pld for LabAlerts: a RHEED state and an event list."""
+
+    def __init__(self, events=(), **rheed):
+        from lumi.contracts.payloads.pld import PldEvent
+
+        base = dict(present=True, link_ok=True, filament_on=True, filament_readback_ma=1850.0,
+                    hv_on=True, hv_set_kv=25.0, hv_readback_kv=25.0, emission_ua=12.0, last_alert="")
+        self.rheed = {**base, **rheed}
+        self.events = [PldEvent(time=t, kind=k, message=m) for t, k, m in events]
+        self.calls = 0
+
+    async def call(self, op_name, request=None, payload=None, *, actor=None):
+        from lumi.contracts.payloads.pld import PldChamberState, PldEventList, PldRheed
+
+        self.calls += 1
+        if op_name == "recent_events":
+            return PldEventList(events=self.events)
+        return PldChamberState.model_construct(rheed=PldRheed(**self.rheed))
+
+
+LOST = "13:01:51 HV lost (read-back 3.00 kV, set 25.00 kV)"
+
+
+async def alerted(pld, name="chamber.pld.set_sample_position", reply=None, arguments=None):
+    from lumi.contracts.payloads.pld import PldReply
+    from lumi.mcp.alerts import LabAlerts
+
+    server, _ = serve(name, reply or PldReply(ok=True, message="Sample move done"))
+    server._alerts = LabAlerts(pld)
+    return await server._on_call_tool(None, types.CallToolRequestParams(
+        name=name, arguments=arguments or {"position": 300.0}))
+
+
+async def test_every_result_leads_with_a_lost_rheed_hv_until_it_is_dealt_with():
+    """2026-12-21: the HV dropped at 13:01:51 and ten minutes of ok results said nothing."""
+    result = await alerted(FakePld(hv_on=False, hv_set_kv=0.0, hv_readback_kv=0.0, last_alert=LOST))
+    assert not result.is_error
+    assert result.content[0].text.startswith("LAB ALERT: RHEED HV lost (13:01:51")
+    assert "Sample move done" in result.content[1].text
+
+    # The camera too: the dark picture is the missing beam, not the sample.
+    from lumi.contracts.payloads.pld import PldReply
+    refused = await alerted(FakePld(hv_on=False, last_alert=LOST), name="chamber.pld.set_rheed_deflection",
+                            reply=PldReply(ok=False, message="no"),
+                            arguments={"x_ma": -51.0, "y_ma": 228.0})
+    assert refused.content[0].text.startswith("LAB ALERT")
+
+    # Switched off since (the person's rheed_all_off_gentle), or back on: no notice.
+    off = await alerted(FakePld(hv_on=False, filament_on=False, last_alert=LOST))
+    back = await alerted(FakePld(last_alert=LOST))
+    assert [c.text[:9] for c in off.content + back.content] == ["{\"ok\":tru"] * 2
+
+
+async def test_a_lost_hv_is_still_seen_after_a_later_alert_overwrites_last_alert():
+    events = [(1.0, "rheed", "RHEED HV on, to 25.00 kV"),
+              (2.0, "warning", "RHEED HV lost: read-back 3.00 kV with 25.00 kV set for 1 s"),
+              (3.0, "rheed", "RHEED HV off")]
+    quiet = "13:02:30 RHEED link quiet for 900 ms"
+    result = await alerted(FakePld(events, hv_on=False, last_alert=quiet))
+    text = result.content[0].text
+    assert "read-back 3.00 kV with 25.00 kV" in text
+    # When it was lost, so the agent can tell which of its readings to throw away.
+    assert time.strftime("%H:%M:%S", time.localtime(2.0)) in text and "Discard" in text
+
+    # The HV went on again after it (and off by hand since): that fault is over.
+    later = [*events, (4.0, "rheed", "RHEED HV on, to 25.00 kV"), (5.0, "rheed", "RHEED HV off")]
+    result = await alerted(FakePld(later, hv_on=False, last_alert=quiet))
+    assert not result.content[0].text.startswith("LAB ALERT")
+    joined = [*events, (4.0, "rheed", "RHEED filament on, to 1850 mA; HV on, to 25.00 kV"),
+              (5.0, "rheed", "RHEED HV off")]
+    # Nor when last_alert was never overwritten: pld-service does not clear it.
+    for last_alert in (quiet, LOST):
+        result = await alerted(FakePld(joined, hv_on=False, last_alert=last_alert))
+        assert not result.content[0].text.startswith("LAB ALERT")
+
+
+async def test_the_hv_reading_low_while_on_is_a_notice_before_the_watchdog_trips():
+    result = await alerted(FakePld(hv_readback_kv=0.0))
+    assert result.content[0].text.startswith("LAB ALERT: RHEED HV lost (HV read-back 0 kV")
+
+
+async def test_a_quiet_or_absent_chamber_never_holds_up_a_call():
+    import lumi.mcp.alerts as alerts
+
+    class Dead:
+        async def call(self, *a, **k):
+            raise TimeoutError("chamber.pld did not answer")
+
+    assert not (await alerted(Dead())).content[0].text.startswith("LAB ALERT")
+
+    pld = FakePld(present=False, hv_on=False, last_alert=LOST)
+    assert not (await alerted(pld)).content[0].text.startswith("LAB ALERT")
+
+    # One look serves the calls within TTL_S.
+    pld = FakePld()
+    lab = alerts.LabAlerts(pld)
+    await lab.notices(), await lab.notices()
+    assert pld.calls == 1

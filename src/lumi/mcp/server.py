@@ -69,6 +69,7 @@ from lumi.contracts.simulation import SIMULATION
 from lumi.contracts.spec import Capability, EquipmentContract, Op
 from lumi.contracts.storage import STORAGE_NODE
 from lumi.contracts.system import SYSTEM
+from lumi.mcp.alerts import LabAlerts
 from lumi.mcp.auth import REQUIRED_SCOPE, ROLE_SCOPES, LumiTokenVerifier
 from lumi.mcp.frames import binary_content
 from lumi.mcp.oauth import LOGIN_PATH, LumiAuthorizationServer
@@ -98,7 +99,11 @@ EXPOSED: tuple[tuple[EquipmentContract, dict[str, frozenset[str] | None] | None]
     # not the growth log, which experiment.start_mi_logging already drives, and not
     # the load lock or the pumps (auto_vent, auto_vac, cancel_load_lock, set_pump):
     # venting and pumping down are a person's, with the hatch and GV1 in front of them.
-    (CHAMBER, {"log": None, "camera": None, "pld": frozenset({
+    # The fiducial markers read-only: they are the reference the holder and the beam are
+    # checked against, so drawing, moving and tagging them stays a person's, in the Deck.
+    (CHAMBER, {"log": None, "camera": None, "fiducial": frozenset({
+        "list_markers", "marker_stats", "marker_history", "list_roles",
+    }), "pld": frozenset({
         "chamber_state", "get_settings", "recent_events", "recent_activity",
         "acquire_control", "release_control", "set_valve", "select_target",
         "set_mask_position", "set_sample_position", "zero_sample", "set_rheed_gun_x", "home_axis",
@@ -271,6 +276,8 @@ class LumiMCPServer:
         # Only created for the HTTP transport (build_http_app) -- stdio needs no auth.
         self._user_store: UserStore | None = None
         self._oauth_store: OAuthStore | None = None
+        # Faults put in front of every result (see lumi.mcp.alerts); None without chamber.pld.
+        self._alerts: LabAlerts | None = None
 
         self.server: Server = Server(
             "lumi",
@@ -300,6 +307,8 @@ class LumiMCPServer:
                 await client.start()
                 self._clients[key] = client
             self._tools[_tool_name(contract.name, cap.name, op.name)] = (contract, cap, op, client)
+        if "chamber.pld" in self._clients:
+            self._alerts = LabAlerts(self._clients["chamber.pld"])
 
         log.info("mcp server connected; %d tools from %s", len(self._tools), ", ".join(self._clients))
 
@@ -398,6 +407,12 @@ class LumiMCPServer:
         )
 
     async def _on_call_tool(self, ctx, params: types.CallToolRequestParams) -> types.CallToolResult:
+        result = await self._call_tool(params)
+        if self._alerts is not None and (notices := await self._alerts.notices()):
+            result.content = [types.TextContent(type="text", text=n) for n in notices] + result.content
+        return result
+
+    async def _call_tool(self, params: types.CallToolRequestParams) -> types.CallToolResult:
         entry = self._tools.get(params.name)
         if entry is None:
             near = difflib.get_close_matches(params.name, self._tools, n=5, cutoff=0.5)
@@ -520,6 +535,9 @@ rheed_all_off_gentle, which ramps HV and filament down and off and leaves focus 
 is only for a fault. To align the beam, change set_rheed_focus or
 set_rheed_deflection a few mA at a time within the rheed limits and look at the RHEED image
 between steps.
+A tool result that starts with "LAB ALERT" is a fault the chamber handled by itself (the
+RHEED HV switched off, say): it comes first on every result while the fault lasts, whatever
+tool you called. Stop work it affects, tell the person, and do not undo it on your own.
 chamber.pld.recent_activity lists the chamber operations made through Lumi and who made
 each one (your own calls show as mcp:<user>, the person's in the Deck under their name):
 look there before assuming who changed something. Your chamber operations are shown to the

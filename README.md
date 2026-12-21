@@ -453,7 +453,7 @@ narrower than the browser bridge's, and set by `EXPOSED` in `src/lumi/mcp/server
 
 | Job | Tools |
 |---|---|
-| Drive a growth | all of `experiment.driver`; `chamber.pld` (pld-service's readings and operations, the excimer included; left out with `--use-legacy-mi-mode`); `rheed.camera`; `rheed.integrator.bboxes` / `cache` (the live oscillation of each box the operator drew); `chamber.log`; `chamber.camera`; `system.registry.list_nodes` / `get_node` (which nodes are up) |
+| Drive a growth | all of `experiment.driver`; `chamber.pld` (pld-service's readings and operations, the excimer included; left out with `--use-legacy-mi-mode`); `rheed.camera`; `rheed.integrator.bboxes` / `cache` (the live oscillation of each box the operator drew); `chamber.log`; `chamber.camera`; `chamber.fiducial`'s reads (the markers and their roles); `system.registry.list_nodes` / `get_node` (which nodes are up) |
 | Read the history | the growth database through `experiment.driver` (`list_samples`, `sample_history`, `list_records`, `list_measurements`, `list_snapshots`, …); the recordings through `storage.archive` (frames, RHEED integration traces, the chamber log each file carries) |
 | Simulate | all of `simulation.rheed_sim`: structures, spot positions, patterns |
 
