@@ -67,6 +67,10 @@ more than a missing one. Background: [Sample tracking](https://github.com/Aurora
   each was on. After a gauge re-zero, an old recipe's pressure is on the old zero: work out
   the setpoint on the new one, agree it with the person, and write both and the reason in
   the growth's notes.
+- **[thumb]** Files for the attach tools: a small text file as `content_text`; a camera
+  image as `content_snapshot_id` (`take_snapshot` first); any other image or large file
+  with `upload_link: true`, then the `curl` command it answers with. Compare the size and
+  sha256 it returns with your file. Never type out an image as base64.
 - **[thumb]** There is no fixed naming convention for projects, recordings or
   measurement `kind`s. Ask the user what to call a new project, and before inventing a
   measurement `kind`, check `list_measurements` for one already in use for the same

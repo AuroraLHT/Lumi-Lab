@@ -46,6 +46,7 @@ import difflib
 import json
 import logging
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
 from aio_pika import ExchangeType, connect_robust
@@ -64,6 +65,7 @@ from lumi.config import settings
 from lumi.contracts import Codec, policy
 from lumi.contracts.chamber import CHAMBER
 from lumi.contracts.experiment import EXPERIMENT
+from lumi.contracts.payloads.experiment import SnapshotId
 from lumi.contracts.rheed import RHEED
 from lumi.contracts.simulation import SIMULATION
 from lumi.contracts.spec import Capability, EquipmentContract, Op
@@ -74,6 +76,7 @@ from lumi.mcp.auth import REQUIRED_SCOPE, ROLE_SCOPES, LumiTokenVerifier
 from lumi.mcp.frames import binary_content
 from lumi.mcp.oauth import LOGIN_PATH, LumiAuthorizationServer
 from lumi.mcp.store import OAuthStore
+from lumi.mcp.uploads import TTL_S, UPLOAD_PATH, UploadLinks
 
 log = logging.getLogger(__name__)
 
@@ -152,9 +155,16 @@ MAX_TEXT_CHARS = 40_000
 #: What a tool for an upload op (a Codec.RAW request, e.g. attach_measurement_file)
 #: takes for the body, beside the op's own fields. Exactly one is required.
 _BODY_FIELDS = {
-    "content_base64": {"type": "string", "description": "The file's bytes, base64-encoded."},
     "content_text": {"type": "string", "description": "The file's contents as UTF-8 text, "
-                     "for a text file (CSV, a data export); instead of content_base64."},
+                     "for a small text file (CSV, a write-up)."},
+    "content_snapshot_id": {"type": "integer", "description": "A stored snapshot's JPEG "
+                            "(take_snapshot, list_snapshots): a camera image, copied on the "
+                            "server. Name the file .jpg."},
+    "upload_link": {"type": "boolean", "description": "true: nothing is attached yet; the answer "
+                    "is a one-time URL to send a local file to with curl. For any image or "
+                    "other binary file, and any text over ~10 KB."},
+    "content_base64": {"type": "string", "description": "The file's bytes, base64-encoded. Only for "
+                       "a few KB: use upload_link for anything larger."},
 }
 
 
@@ -203,14 +213,33 @@ def tool_for(contract: EquipmentContract, cap: Capability, op: Op) -> types.Tool
     )
 
 
-def split_body(op: Op, arguments: dict[str, Any]) -> tuple[dict[str, Any], bytes | None]:
-    """`(the op's own fields, the upload body)` from a tool call's arguments."""
+@dataclass(frozen=True)
+class SnapshotBody:
+    """The upload body is this snapshot's JPEG."""
+
+    snapshot_id: int
+
+
+class LinkBody:
+    """The upload body comes later, to a one-time link (lumi.mcp.uploads)."""
+
+
+def split_body(
+    op: Op, arguments: dict[str, Any]
+) -> tuple[dict[str, Any], bytes | SnapshotBody | LinkBody | None]:
+    """`(the op's own fields, the upload body or where it comes from)` from a tool
+    call's arguments."""
     if op.request_codec is Codec.JSON:
         return arguments, None
     fields = dict(arguments)
     b64, text = fields.pop("content_base64", None), fields.pop("content_text", None)
-    if (b64 is None) == (text is None):
-        raise ValueError("give exactly one of content_base64 and content_text")
+    snapshot_id, link = fields.pop("content_snapshot_id", None), fields.pop("upload_link", None) or None
+    if sum(x is not None for x in (b64, text, snapshot_id, link)) != 1:
+        raise ValueError(f"give exactly one of {', '.join(_BODY_FIELDS)}")
+    if link is not None:
+        return fields, LinkBody()
+    if snapshot_id is not None:
+        return fields, SnapshotBody(SnapshotId(snapshot_id=snapshot_id).snapshot_id)
     if text is not None:
         return fields, text.encode("utf-8")
     try:
@@ -276,6 +305,8 @@ class LumiMCPServer:
         # Only created for the HTTP transport (build_http_app) -- stdio needs no auth.
         self._user_store: UserStore | None = None
         self._oauth_store: OAuthStore | None = None
+        # Only under the HTTP transport too: a link needs a server to send the file to.
+        self._uploads: UploadLinks | None = None
         # Faults put in front of every result (see lumi.mcp.alerts); None without chamber.pld.
         self._alerts: LabAlerts | None = None
 
@@ -336,6 +367,11 @@ class LumiMCPServer:
         self._user_store = UserStore()
         await self._user_store.connect()
         verifier = LumiTokenVerifier(self._user_store)
+        base = (public_url or f"http://{bind_host}:8100").rstrip("/")
+        self._uploads = UploadLinks(base, self._user_store)
+        # Outside the bearer-token check, as the login page is: the link is the credential.
+        upload_route = Route(f"{UPLOAD_PATH}/{{token}}", endpoint=self._uploads.handle,
+                             methods=["PUT", "POST"])
 
         if not oauth:
             auth_settings = AuthSettings(
@@ -348,10 +384,10 @@ class LumiMCPServer:
                 required_scopes=[REQUIRED_SCOPE],
             )
             return self.server.streamable_http_app(
-                host=bind_host, auth=auth_settings, token_verifier=verifier
+                host=bind_host, auth=auth_settings, token_verifier=verifier,
+                custom_starlette_routes=[upload_route],
             )
 
-        base = (public_url or f"http://{bind_host}:8100").rstrip("/")
         self._oauth_store = OAuthStore()
         await self._oauth_store.connect()
         provider = LumiAuthorizationServer(user_store=self._user_store, store=self._oauth_store)
@@ -384,6 +420,7 @@ class LumiMCPServer:
             auth_server_provider=provider,
             custom_starlette_routes=[
                 Route(LOGIN_PATH, endpoint=provider.handle_login, methods=["GET", "POST"]),
+                upload_route,
             ],
         )
 
@@ -425,7 +462,7 @@ class LumiMCPServer:
         # request reaches here, so this is defense-in-depth consistency with how
         # the browser bridge enforces the same predicate, not the only gate.
         access_token = get_access_token()
-        actor = "mcp"
+        actor, user, role = "mcp", None, None
         if access_token is not None:
             claims = access_token.claims or {}
             role = claims.get("role")
@@ -434,7 +471,8 @@ class LumiMCPServer:
                 return _error(f"role {role!r} may not call {params.name!r}")
             # From the verified token, never from the arguments: the step journal
             # credits whoever this is with what the agent does.
-            actor = f"mcp:{claims.get('user') or access_token.client_id}"
+            user = claims.get("user") or access_token.client_id
+            actor = f"mcp:{user}"
 
         try:
             fields, body = split_body(op, params.arguments or {})
@@ -443,6 +481,18 @@ class LumiMCPServer:
                 if getattr(req, field, None) == value:
                     return _error(f"{params.name}: {field}={value!r} is a person's call, not the "
                                   "agent's; ask the person (the Deck can do it)")
+            if isinstance(body, LinkBody):
+                if self._uploads is None:
+                    return _error("upload_link needs the HTTP transport; over stdio use content_text, "
+                                  "content_snapshot_id or content_base64")
+                url = self._uploads.issue(tool=params.name, op_name=op.name, request=req, client=client,
+                                          actor=actor, user=user, role=role)
+                return _text(f"Nothing is attached yet. Send the file within {TTL_S / 60:.0f} minutes, once:\n"
+                             f'curl -sS -T "FILE" "{url}"\n'
+                             "Use -T, not -F or -d (they change the bytes). The answer is JSON: ok, and "
+                             "the stored file with its size_bytes and sha256, to compare with your file.")
+            if isinstance(body, SnapshotBody):
+                body = await self._snapshot_jpeg(body.snapshot_id, actor)
             result = await client.call(op.name, req, body, actor=actor)
         except RemoteError as exc:
             return _error(str(exc))
@@ -460,7 +510,16 @@ class LumiMCPServer:
             return types.CallToolResult(
                 content=[*content, types.TextContent(type="text", text=f"{note}\n{render_json(model)}")]
             )
-        return types.CallToolResult(content=[types.TextContent(type="text", text=render_json(result))])
+        return _text(render_json(result))
+
+    async def _snapshot_jpeg(self, snapshot_id: int, actor: str) -> bytes:
+        *_, client = self._tools["experiment.driver.snapshot_jpeg"]
+        _, jpeg = await client.call("snapshot_jpeg", SnapshotId(snapshot_id=snapshot_id), actor=actor)
+        return bytes(jpeg)
+
+
+def _text(text: str) -> types.CallToolResult:
+    return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
 
 
 def _error(text: str) -> types.CallToolResult:
@@ -564,6 +623,10 @@ The chamber's maintenance history (list_maintenance; add_maintenance and
 attach_maintenance_file to log a calibration or repair with its results) is a series of
 change points: get_growth's maintenance_since names what was done after a growth, so its
 readings from that equipment are on the calibration before.
+Attaching a file (attach_maintenance_file, attach_measurement_file): content_text for a small
+text file; content_snapshot_id for a camera image (take_snapshot first); upload_link=true
+for any other image or large file, which answers with a one-time URL to curl it to. Do not
+type out an image as base64.
 A record's record_name is the name of its recording: storage.archive.recording_info
 gives its frames and log columns, recording_frame_jpeg a frame to look at,
 recording_integration the RHEED oscillation traces, recording_log the chamber log
