@@ -748,6 +748,48 @@ by themselves (fcc: $h,k,l$ all even or all odd).
 **Source:** textbook kinematic diffraction [PDW04, IC04 ch. 8]. The Gaussian island
 shape is a modelling choice.
 
+A spot's size along the surface comes from `island_nm` and along the normal from
+`island_height_nm` (the same if not given): an island lower than it is wide gives spots
+drawn out into vertical streaks.
+
+### Facets
+
+Each entry of `morphology.facets` is one side face of the islands, an outward plane
+$(hkl)$. It gets the sum of §5–7 in its own frame ($z$ along the facet's normal, $x$
+along the beam's direction on it): its own surface cell, rods, attenuation and Ewald
+crossings. On the screen these are inclined streaks through the bulk spots, e.g. at 35.3°
+from horizontal for (001) facets on a cubic (111) surface seen along $[1\bar10]$. A rod is
+drawn only where the wave leaves on the facet's outer side, so one facet gives one tilt
+sense and an asymmetric pattern; list the mirror face too for a full chevron. Width and
+depth come from the facet's `size_nm`. A facet turned away from the beam is taken as
+reached through the island, with no refraction on the way in.
+
+## 9a. Refraction, depth and roughness
+
+All three are off by default.
+
+**Inner potential** $V_0$ (`inner_potential_v`). Crossing a face keeps the momentum along
+it and changes the normal part,
+
+$$k_z'^2=k_z^2+U,\qquad U=\lvert\mathbf k(E+eV_0)\rvert^2-\lvert\mathbf k(E)\rvert^2,$$
+
+on the way in and on the way out. Rods therefore stay where they are. The $q_z$ a pixel
+shows is $\sqrt{k_{z,\text{out}}^2+U}+\sqrt{k_{z,\text{in}}^2+U}$, so the maxima along a
+streak move towards the shadow edge, most of all close to it. A wave leaving with
+$k_z$ is dimmed by $\lvert 2k_z/(k_z+k_z')\rvert^2$. Transmission spots go in and out
+through the top face, or, when facets are listed, through every pair of them that faces
+the right way, each pair giving its own shifted copy.
+
+**Depth.** `layers` may be a fraction (the mix of the two whole numbers beside it) and
+have a spread `layers_sigma`; slabs of different depth add by intensity. A slab of $N$
+cells is the top cell's amplitude times $(1-\rho^N)/(1-\rho)$, $\rho=e^{-i\mathbf
+q\cdot\mathbf a_3-\mu d}$.
+
+**Roughness.** `roughness_beta` is Robinson's $\beta$, each further layer covering a share
+$\beta$ of the one below: $\lvert A\rvert^2$ is multiplied by
+$(1-\beta)^2/\lvert 1-\beta e^{-i\mathbf q\cdot\mathbf a_3}\rvert^2$, which is 1 at a Bragg
+point and $((1-\beta)/(1+\beta))^2$ halfway between two.
+
 ## 10. Composing the image
 
 $$
@@ -827,6 +869,16 @@ The two camera scales agree to 0.1 %. The YSZ/SrTiO₃ streak-spacing ratio is 1
 measured against 1.240 predicted
 ($\lvert\mathbf g\rvert$ = 1.996 and 1.609 Å⁻¹).
 
+**Vertical scale.** The fits above assume square pixels. The Laue circle tests that
+without a known incidence: the specular spot at height $r_0$ above the shadow edge and
+the first-order spots at $r_1$, a distance $y_1$ to the side, lie on one circle, so the
+vertical scale over the horizontal one is $(r_0/y_1)\sqrt{1-(r_1/r_0)^2}$. It is 1.04 for
+the SrTiO₃ frame and 1.00 for the YSZ frame, ±0.02 for ±3 px in the shadow edge. So the two
+scales agree to about 4 %, for rows up to ~170 px from the edge; further out no known
+pattern has been checked. A node spacing that grows by a third along a streak (reported
+for HZO-ITO-YSZ-02) is not the screen's calibration unless the camera is badly non-linear
+there, which the constant streak spacing over the same rows argues against.
+
 Zeroth-zone geometry alone fixes only $\lvert\mathbf k_\text{in}\rvert\sin\theta$ and
 $(L/p)/\lvert\mathbf k_\text{in}\rvert$, so the energy has to be known. It is stored with
 each recording (`rheed_energy_kev`). The bright points on those streaks that are *not* on
@@ -837,18 +889,17 @@ the Laue circle are not reproduced yet; see §13.
 These belong to a dynamical backend. It would receive the same `Scene` (§3–4) and
 replace §6–9.
 
-- **Multiple scattering.** No Kikuchi lines or bands. Rocking curves (intensity versus
+- **Multiple scattering.** (There is no dynamical backend yet.) No Kikuchi lines or bands. Rocking curves (intensity versus
   $\theta$) are only qualitatively right. The specular spot is usually weaker than
   measured. [IC04 ch. 5–7, MB81]
-- **Refraction** at the surface, from the mean inner potential. Real spots near the
-  shadow edge sit slightly lower than predicted. In the two recordings of §12, the
-  bright points along the streaks away from the Laue circle miss the kinematic Bragg
-  maxima by 10–30 px, and refraction together with Kikuchi lines is the likely reason.
-  [IC04]
+- **Refraction is off by default** (`morphology.inner_potential_v` = 0, §9a). In the two
+  recordings of §12, the bright points along the streaks away from the Laue circle miss
+  the kinematic Bragg maxima by 10–30 px; refraction together with Kikuchi lines is the
+  likely reason. [IC04]
 - **Inelastic background and energy spread**, beyond the cosmetic halo of §10.
 - **Reconstructed atom positions.** Fractional-rod intensities are a knob (§8).
 - **Real line shapes.** Every broadening is a Gaussian (§7, §9); there are no step
-  arrays, strain gradients or island shapes.
+  arrays or strain gradients, and an island's shape is its size, height and facets.
 
 ## 14. References
 
@@ -880,6 +931,8 @@ Cited from memory. Check volume and page numbers before quoting them.
 | §7 streaks, streak maxima | `kinematic.py`: `_rod_spread`, `_footprint`, `_smooth`, `_paint`, `_streak_maxima` |
 | §8 reconstructions | `kinematic.py`: `_reconstruction` |
 | §9 islands | `kinematic.py`: `_island_cov`, `_excitation_var`, `_bulk_points`, `_bulk_spots` |
+| §9 facets | `kinematic.py`: `Kinematic._facets`, `_facet_face` |
+| §9a refraction, depth, roughness | `scene.py`: `Scene.inside`, `outside`, `transmitted`; `kinematic.py`: `Kinematic._paths`, `_surface`, `_depths` |
 | §10 image | `kinematic.py`: `_render`; `handlers.py`: `to_jpeg` |
 | §11 labels | `kinematic.py`: `_rod_spots`; `scene.py`: `Scene.zone_repeat` |
 | figures | `docs/scripts/plot_rheed_docs.py` |

@@ -167,6 +167,7 @@ class SurfaceSpec(BaseModel):
     #: The beam's in-plane direction [uvw]; must satisfy h*u + k*v + l*w = 0.
     azimuth: Index3 = [1, 0, 0]
     #: Turns the sample about the normal from `azimuth`, degrees -- off a zone axis.
+    #: `azimuth` takes whole numbers only; any angle between is this.
     azimuth_offset_deg: float = Field(default=0.0, ge=-360, le=360)
     #: Which atomic plane is on top: an index into the result's `mesh.terminations`
     #: (0 = the first listed), or that plane's composition ("TiO2"). A composition that
@@ -223,6 +224,21 @@ class ScreenSpec(BaseModel):
     flip_y: bool = False
 
 
+class Facet(BaseModel):
+    """One side face of the 3D islands. It has rods of its own, along its own normal:
+    inclined streaks (chevrons) through the bulk spots. Each face is one entry, so an
+    island with one tilt sense is described by leaving the others out."""
+
+    #: The face's outward plane (hkl), in the structure's cell; it must point up from
+    #: the surface, and not be the surface itself.
+    normal: Index3
+    #: Brightness against the islands' transmission spots (each on its own maximum).
+    strength: float = Field(default=1.0, ge=0, le=10)
+    #: Size of the face, which sets the rods' width (2 pi / this) and the depth under
+    #: it that scatters. None = `island_nm`.
+    size_nm: float | None = Field(default=None, ge=0.5, le=1000)
+
+
 class Morphology(BaseModel):
     """How far the surface is from an ideal infinite flat crystal."""
 
@@ -231,15 +247,36 @@ class Morphology(BaseModel):
     terrace_nm: float = Field(default=50.0, ge=0.5, le=100_000)
     #: Share of the pattern from 3D islands (transmission spots), 0 = flat, 1 = rough.
     islands: float = Field(default=0.0, ge=0, le=1)
-    #: Island size; transmission spots are 2 pi / this wide.
+    #: Island size along the surface; transmission spots are 2 pi / this wide.
     island_nm: float = Field(default=5.0, ge=0.5, le=1000)
+    #: Island height, which sets the spots' size along the normal: flat islands give
+    #: spots drawn out into vertical streaks. None = `island_nm`.
+    island_height_nm: float | None = Field(default=None, ge=0.2, le=1000)
+    #: The islands' side faces. Drawn as part of the `islands` share.
+    facets: list[Facet] = Field(default=[], max_length=8)
     #: Inelastic mean free path; with the grazing angles it sets how deep the beam
     #: sees. ~10 nm is typical of oxides at 10-30 keV.
     mean_free_path_nm: float = Field(default=10.0, ge=0.1, le=1000)
     #: B (A^2) for sites that do not carry their own.
     debye_waller_b: float = Field(default=0.5, ge=0, le=50)
-    #: Unit cells below the surface summed; None = deep enough for the mean free path.
-    layers: int | None = Field(default=None, ge=1, le=500)
+    #: Mean inner potential, V: refracts the beam where it enters and leaves the crystal,
+    #: which moves the maxima along a streak (not the rods) towards the shadow edge and
+    #: dims what leaves at a grazing angle. 0 = none; oxides are ~10-20 V.
+    inner_potential_v: float = Field(default=0.0, ge=0, le=50)
+    #: Unit cells below the surface summed; None = deep enough for the mean free path. A
+    #: fraction is that mix of the two whole numbers beside it.
+    layers: float | None = Field(default=None, ge=1, le=500)
+    #: Spread (standard deviation) of `layers` over the film, added by intensity.
+    layers_sigma: float = Field(default=0.0, ge=0, le=100)
+    #: Roughness of the top surface, Robinson's beta: each further layer covers this
+    #: share of the one below. Weakens a rod between its Bragg points.
+    roughness_beta: float = Field(default=0.0, ge=0, le=0.95)
+
+    @model_validator(mode="after")
+    def _spread_of_what(self) -> Morphology:
+        if self.layers_sigma > 0 and self.layers is None:
+            raise ValueError("layers_sigma is the spread of `layers`: give layers too")
+        return self
 
 
 class RenderSpec(BaseModel):
@@ -280,9 +317,11 @@ class RheedSpot(BaseModel):
     #: rod = where the Ewald sphere crosses an integer-order surface rod (on a Laue
     #: circle); fractional = the same for a reconstruction's rod; streak_max = a bright
     #: point along a wide rod's streak, at a bulk Bragg point and off the Laue circle;
-    #: bulk = a transmission spot through a 3D island.
-    kind: Literal["rod", "fractional", "streak_max", "bulk"]
-    #: "1 0", "1/2 0" (surface mesh), or "0 1 5" (bulk hkl: streak_max and bulk).
+    #: bulk = a transmission spot through a 3D island; facet = where the Ewald sphere
+    #: crosses a rod of an island's side face.
+    kind: Literal["rod", "fractional", "streak_max", "bulk", "facet"]
+    #: "1 0", "1/2 0" (surface mesh), "0 1 5" (bulk hkl: streak_max and bulk), or
+    #: "1 0 on (0 0 1)" (a facet's own mesh).
     label: str
     #: Surface-mesh (m, n) for a rod, bulk (h, k, l) for streak_max and bulk.
     indices: list[float]
@@ -296,7 +335,7 @@ class RheedSpot(BaseModel):
     #: Rows of rods across the beam, 0 = the one through the specular spot.
     laue_zone: int | None = None
     in_view: bool = True
-    #: Momentum transfer in the lab frame, 1/A.
+    #: Momentum transfer in the lab frame, 1/A; inside the crystal, with an inner potential.
     q: list[float]
 
 

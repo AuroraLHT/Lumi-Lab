@@ -210,6 +210,7 @@ def orientation(cell: SurfaceCell, azimuth, offset_deg: float) -> np.ndarray:
 def slab(cell: SurfaceCell, top: int, layers: int) -> tuple[np.ndarray, np.ndarray]:
     """Atoms of a slab `layers` repeats deep whose top plane is planes[top].
 
+    Exactly `layers` repeats: the plane one repeat below the last is not in it.
     Returns crystal-frame Cartesian positions with the top plane at height 0 (so
     every atom is at or below it) and each atom's index into crystal.sites.
     """
@@ -219,7 +220,7 @@ def slab(cell: SurfaceCell, top: int, layers: int) -> tuple[np.ndarray, np.ndarr
     pos, idx = [], []
     for j in range(layers + 1):
         z = heights - h_top - j * cell.spacing
-        keep = (z <= PLANE_TOL / 2) & (z > -(layers * cell.spacing) - PLANE_TOL / 2)
+        keep = (z <= PLANE_TOL / 2) & (z > -(layers * cell.spacing) + PLANE_TOL / 2)
         if keep.any():
             p = base[:, keep] - j * cell.S[:, 2:3] - h_top * cell.n[:, None]
             pos.append(p.T)

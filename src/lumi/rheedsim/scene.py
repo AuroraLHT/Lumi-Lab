@@ -46,6 +46,8 @@ class Scene:
     k: float
     theta: float
     layers: int
+    #: What the inner potential adds to |k|^2 inside the crystal, 1/A^2.
+    U: float = 0.0
     warnings: list[str] = field(default_factory=list)
 
     @property
@@ -56,11 +58,33 @@ class Scene:
         """In-plane lab (x, y) columns of the rod lattice's b1, b2."""
         return (self.R @ self.cell.mesh_reciprocal())[:2]
 
-    def attenuation(self, kz_out) -> np.ndarray:
-        """Amplitude decay per angstrom of depth, for waves leaving at kz_out."""
+    def attenuation(self, kz_in: float, kz_out) -> np.ndarray:
+        """Amplitude decay per angstrom of depth under a face, for waves crossing it with
+        these normal components (inside the crystal)."""
         mfp = self.request.morphology.mean_free_path_nm * 10
+        sin_in = max(abs(kz_in) / self.k, 1e-3)
         sin_out = np.maximum(np.asarray(kz_out) / self.k, 1e-3)
-        return (1 / math.sin(self.theta) + 1 / sin_out) / (2 * mfp)
+        return (1 / sin_in + 1 / sin_out) / (2 * mfp)
+
+    def inside(self, k: np.ndarray, n: np.ndarray) -> np.ndarray:
+        """The wave inside the crystal of a vacuum wave k (3, ...) through a face of
+        normal n: the part along the face is kept, |k|^2 grows by U."""
+        kn = np.tensordot(n, k, axes=1)
+        return k + _along(n, np.sign(kn) * np.sqrt(kn ** 2 + self.U) - kn)
+
+    def outside(self, k: np.ndarray, n: np.ndarray) -> np.ndarray:
+        """The reverse, leaving through the face; NaN where it cannot (total reflection)."""
+        kn = np.tensordot(n, k, axes=1)
+        with np.errstate(invalid="ignore"):
+            return k + _along(n, np.where(kn > 0, np.sqrt(kn ** 2 - self.U), np.nan) - kn)
+
+    def transmitted(self, kn: np.ndarray) -> np.ndarray:
+        """|t|^2 of a wave leaving with vacuum normal component kn: 1 without an inner
+        potential, falling to 0 along the face with one."""
+        if self.U == 0:
+            return np.ones_like(kn)
+        kn = np.maximum(kn, 0.0)
+        return (2 * kn / (kn + np.sqrt(kn ** 2 + self.U))) ** 2
 
     def zone_repeat(self) -> float | None:
         """Length of the lattice row the beam runs along; None off a zone axis.
@@ -106,6 +130,11 @@ class Scene:
         }
 
 
+def _along(n: np.ndarray, s: np.ndarray) -> np.ndarray:
+    """s * n, for s of any shape."""
+    return n.reshape((3,) + (1,) * np.ndim(s)) * s
+
+
 def _clean(x: float) -> float:
     return float(round(x)) if abs(x - round(x)) < 1e-9 else round(float(x), 6)
 
@@ -143,12 +172,16 @@ def build(req: RheedSimRequest, crystal: Crystal, screen: ScreenSpec) -> Scene:
     lam = wavelength(energy)
     k = 2 * math.pi / lam
     theta = math.radians(req.beam.incidence_deg)
+    U = (2 * math.pi / wavelength(energy + req.morphology.inner_potential_v * 1e-3)) ** 2 - k * k
     warnings: list[str] = []
 
-    layers = req.morphology.layers
-    if layers is None:
+    if req.morphology.layers is not None:
+        # The deepest slab that counts; Kinematic mixes the depths.
+        layers = math.ceil(req.morphology.layers + 3 * req.morphology.layers_sigma)
+    else:
         mfp = req.morphology.mean_free_path_nm * 10
-        mu_min = (1 / math.sin(theta) + 1) / (2 * mfp)
+        sin_in = math.sqrt(math.sin(theta) ** 2 + U / k ** 2)
+        mu_min = (1 / sin_in + 1) / (2 * mfp)
         layers = min(max(math.ceil(_DEPTH / mu_min / cell.spacing), 2), 300)
         if layers == 300:
             warnings.append("the slab was capped at 300 layers; the mean free path reaches deeper")
@@ -156,7 +189,7 @@ def build(req: RheedSimRequest, crystal: Crystal, screen: ScreenSpec) -> Scene:
     return Scene(request=req, crystal=crystal, cell=cell, top=top, R=R,
                  screen=Screen.resolve(screen).shifted(req.beam.shift_y_mm, req.beam.shift_z_mm),
                  lam=lam, k=k, theta=theta,
-                 layers=layers, warnings=warnings)
+                 layers=layers, U=U, warnings=warnings)
 
 
 #: form_factor() reads a table this fine rather than evaluating five exponentials per
