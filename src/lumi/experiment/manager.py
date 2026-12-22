@@ -199,6 +199,8 @@ class ExperimentBounds:
 
     mask_travel_max: float
     temperature_min: float
+    # Only where the chamber does not say its own limit (legacy MI mode): see
+    # ExperimentManager.check_temperature.
     temperature_max: float
     temperature_pid_engage_threshold: float
     # The heating current the manual warm-up from cold raises to before PID takes
@@ -1314,10 +1316,29 @@ class BaseExperimentManager:
                              f"({why}); leave ramp_rate out to use the limit")
         return ramp_rate
 
+    async def check_temperature(self, *temperatures: float) -> None:
+        """Refuse any setpoint over the chamber's limit. Never lowered to it: a growth or
+        an anneal run colder than asked would still report success.
+
+        The limit is pld-service's heater trip, which a setpoint must stay below, as the
+        service itself requires. Without one it is bounds.temperature_max, inclusive."""
+        trip = await self.chamber.heater_trip()
+        for t in temperatures:
+            if not math.isfinite(t):
+                raise ValueError(f"temperature must be a number, got {t}")
+            if trip is not None and t >= trip:
+                raise ValueError(f"{t:g} °C is refused: the setpoint must be below {trip:g} °C, where "
+                                 "pld-service trips the heater off ([heater] max_celsius)")
+            if trip is None and t > self.bounds.temperature_max:
+                raise ValueError(f"{t:g} °C is over the {self.bounds.temperature_max:g} °C limit "
+                                 "(experiment.bounds.temperature_max)")
+
     async def to_temperature(self, temperature: float, ramp_rate: float | None = None, wait: bool = True) -> float:
         """Ramp to `temperature`. With `wait` the call returns once the substrate
         arrives; without it, once the ramp is set going. `ramp_rate` (°C/min) may not
-        exceed the substrate's limit (`ramp_limit`), and defaults to it.
+        exceed the substrate's limit (`ramp_limit`), and defaults to it. A temperature
+        over the chamber's limit is refused (`check_temperature`); one under
+        `bounds.temperature_min` means that floor.
 
         Under legacy MI mode PASCAL runs one command at a time and the arrival wait is
         a command, so `wait` holds every other chamber command until the ramp ends.
@@ -1326,7 +1347,8 @@ class BaseExperimentManager:
         puts the current back (_warm_up_to_pid_limit)."""
         b = self.bounds
         ramp_rate = self.ramp_rate_for(ramp_rate)
-        temperature = max(b.temperature_min, min(b.temperature_max, temperature))
+        await self.check_temperature(temperature)
+        temperature = max(b.temperature_min, temperature)
 
         # A setpoint below the PID-engage threshold has no ramp to run: nothing below
         # it is holdable, the heating diode is deliberately off there. What to do
@@ -1389,6 +1411,7 @@ class BaseExperimentManager:
             return None
 
     async def anneal(self, steps: list[tuple[float, float | None, float]]) -> None:
+        await self.check_temperature(*(t for t, _, _ in steps))  # all of them, before any heating
         for temperature, ramp_rate, wait_time in steps:
             await self.to_temperature(temperature, ramp_rate=ramp_rate)
             if wait_time > 0:

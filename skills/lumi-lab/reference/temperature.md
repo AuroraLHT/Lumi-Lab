@@ -37,7 +37,8 @@ so "real" ≈ a new reading. Interpolate between columns.
 
 - **[hard]** Before comparing a temperature across the change, or reusing an old
   growth's temperature as a setpoint, convert it and give both numbers. Old readings
-  above ~790 °C map past the driver's 1000 °C limit.
+  above ~800 °C map past 990 °C: check the result against the heater trip
+  (`limits.heater_max_celsius`).
 - **[hard]** Do not say the substrate's emissivity affects the reading. It does not.
 
 ## Recalibrating

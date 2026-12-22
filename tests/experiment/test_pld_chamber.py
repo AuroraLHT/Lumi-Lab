@@ -40,6 +40,8 @@ from lumi.contracts.payloads.experiment import (
     CancelTask,
     CoolDown,
     StopDeposition,
+    Anneal,
+    AnnealStep,
     ToTemperature,
 )
 from lumi.contracts.payloads.pld import (
@@ -183,6 +185,43 @@ async def test_to_temperature_engages_pid_then_ramps_from_where_it_is(fake):
         ("set_temperature_control", {"on": True}),
         ("set_temperature", {"celsius": 650.0, "ramp_c_per_min": 10.0, "wait": True, "tolerance": 0.0}),
     ]
+
+
+async def test_the_heater_limit_is_the_services_and_a_setpoint_is_never_lowered_to_it(fake):
+    # 1100 °C used to become experiment.bounds.temperature_max (1000) and report success.
+    handler, client = fake
+    client.state.limits.heater_max_celsius = 1150.0
+    await handler.to_temperature(ToTemperature(temperature=1100, ramp_rate=10))
+    assert (await wait_task(handler))["ok"] is True
+    assert client.calls[-1][1]["celsius"] == 1100.0
+
+    client.calls.clear()
+    for too_hot in (1150, 1200, float("inf"), float("nan")):
+        with pytest.raises(ValueError, match="refused|must be a number"):
+            await handler.to_temperature(ToTemperature(temperature=too_hot, ramp_rate=10))
+    # Read each time: a person can change it while the node runs.
+    client.state.limits.heater_max_celsius = 900.0
+    with pytest.raises(ValueError, match="below 900 °C"):
+        await handler.to_temperature(ToTemperature(temperature=950, ramp_rate=10))
+    assert client.calls == [] and handler.readout().current_task is None
+
+
+async def test_an_anneal_with_one_step_too_hot_is_refused_before_any_heating(fake):
+    handler, client = fake
+    client.state.limits.heater_max_celsius = 1150.0
+    with pytest.raises(ValueError, match="1200 °C is refused"):
+        await handler.anneal(Anneal(steps=[AnnealStep(temperature=600), AnnealStep(temperature=1200)]))
+    with pytest.raises(ValueError, match="1200 °C is refused"):  # a recipe calls the manager itself
+        await handler.manager.anneal([(600, None, 0), (1200, None, 0)])
+    assert client.calls == [] and handler.readout().current_task is None
+
+
+async def test_without_a_limit_from_the_service_the_configured_one_refuses(fake):
+    handler, client = fake
+    assert client.state.limits.heater_max_celsius == 0
+    with pytest.raises(ValueError, match="over the 1000 °C limit"):
+        await handler.to_temperature(ToTemperature(temperature=1100, ramp_rate=10))
+    assert client.calls == []
 
 
 async def test_cool_down_is_one_setpoint(fake):

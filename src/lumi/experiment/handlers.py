@@ -762,7 +762,9 @@ class ExperimentHandler:
     async def to_temperature(self, req: ToTemperature) -> TaskAck:
         self._refuse_if_running("to_temperature")  # first: a busy node is the reason to give
         await self._require_heating_laser(req.temperature)
-        ramp_rate = self.manager.ramp_rate_for(req.ramp_rate)  # refused here, not as a failed task
+        # Refused here, not as a failed task.
+        await self.manager.check_temperature(req.temperature)
+        ramp_rate = self.manager.ramp_rate_for(req.ramp_rate)
         return await self._start_task(
             "to_temperature", self.manager.to_temperature(req.temperature, ramp_rate, req.wait),
             {"temperature": req.temperature, "ramp_rate": ramp_rate, "wait": req.wait},
@@ -878,6 +880,7 @@ class ExperimentHandler:
 
     async def anneal(self, req: Anneal) -> TaskAck:
         await self._require_heating_laser()  # every step is a to_temperature
+        await self.manager.check_temperature(*(s.temperature for s in req.steps))
         steps = [(s.temperature, self.manager.ramp_rate_for(s.ramp_rate), s.wait_time) for s in req.steps]
         return await self._start_task("anneal", self.manager.anneal(steps), {"n_steps": len(steps)})
 

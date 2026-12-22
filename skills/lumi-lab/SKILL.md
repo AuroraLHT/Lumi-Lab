@@ -30,10 +30,14 @@ usual choice; deviate if you say why).
 ## 1. Limits
 
 The driver enforces some of these itself (`cfg/settings.toml`, `[experiment.bounds]`):
-a setpoint outside 160–1000 °C is refused, PID engages above 220 °C, and a ramp over
+a setpoint at or over the heater trip (`limits.heater_max_celsius` in `chamber_state`,
+which a person can change: read it) is refused, PID engages above 220 °C, and a ramp over
 the substrate's limit is refused. Everything else here is only as strong as you
 following it.
 
+- **[hard]** One pyrometer reading above that trip cuts the heater to 0 A at once, with no
+  ramp, and only a person switches it back on. Leave room for overshoot. The limit is not
+  approval for a high temperature: that setpoint and its ramp come from the person.
 - **[hard]** Ramp rate, by substrate area (width × height from `get_substrate`):
   10 °C/min for ≥ 75 mm², 20 °C/min for ≥ 50 mm², 30 °C/min for < 50 mm².
   The same for cooling. `to_temperature`, `cool_down` and `anneal` refuse a faster

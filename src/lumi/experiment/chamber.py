@@ -101,6 +101,7 @@ class ChamberBackend(Protocol):
     async def ramp_to(self, celsius: float, ramp_c_per_min: float, wait: bool) -> None: ...
     async def coast_to(self, celsius: float, ramp_c_per_min: float, wait: bool) -> None: ...
     async def hold_current(self) -> str: ...
+    async def heater_trip(self) -> float | None: ...
 
     async def set_mfc_flow(self, mfc: int, sccm: float) -> None: ...
     async def set_mfc_control(self, enabled: bool) -> None: ...
@@ -180,6 +181,11 @@ class PldChamber:
                             "refused until it releases (taking it by force is acquire_control "
                             "force=true, a person's call)")
         return "on", f"pld-service ({state.backend}) is connected and taking operations"
+
+    async def heater_trip(self) -> float | None:
+        """The reading (°C) above which pld-service cuts the heater ([heater] max_celsius),
+        read live: a person can change it. None when the service does not say."""
+        return (await self.state()).limits.heater_max_celsius or None
 
     # --- motion -------------------------------------------------------------------
 
@@ -404,6 +410,9 @@ class MiChamber:
                 "queued and runs harmlessly once it is on"
             )
         return "on", "PASCAL ran a no-op script: MI Mode is on"
+
+    async def heater_trip(self) -> float | None:
+        return None  # MI mode does not say; experiment.bounds.temperature_max stands
 
     # --- motion -------------------------------------------------------------------
 
