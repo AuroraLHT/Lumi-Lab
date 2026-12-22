@@ -474,8 +474,13 @@ the operator's integration boxes.
 - **Big answers.** A result over 40,000 characters (a recording's frame times, a
   4000-point trace) comes back with its long lists shortened and a note saying so;
   `max_points`, `since`/`until` and `limit` get them whole.
-- **Uploads.** `experiment.driver.attach_measurement_file` takes the file as
-  `content_text` or `content_base64` beside its metadata.
+- **Uploads.** `experiment.driver.attach_measurement_file` and
+  `attach_maintenance_file` take the file's metadata and one of: `content_text` (a small
+  text file), `content_snapshot_id` (a stored snapshot's JPEG, copied on the server),
+  `upload_link: true`, or `content_base64` (a few KB at most). `upload_link` answers with a
+  URL good for one file within 10 minutes, `curl -T FILE URL`, so an image's bytes never
+  pass through the model. It needs the HTTP transport, and carries up to
+  `api.max_request_payload_bytes`.
 - **The journal.** Steps an agent takes are credited to `mcp` (stdio) or `mcp:<username>`
   (HTTP) in the step journal, so `sample_history` says who did what.
 
