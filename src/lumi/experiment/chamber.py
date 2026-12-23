@@ -290,6 +290,11 @@ class PldChamber:
         # PID: from cold the pyrometer has no reading and pld-service refuses it ("PID
         # refused: no pyrometer reading"). ramp_to engages it once there is something to
         # hold, after to_temperature's manual warm-up.
+        if (await self.state()).motion.sample_too_low:
+            # pld-service holds only Mask1 on this sensor, not the heater.
+            raise RuntimeError("the heating laser was not switched on: the sample holder is too low "
+                               "(motion.sample_too_low). Ask a person to raise it to deposition "
+                               "height by hand, then try again")
         for op in ("set_heater_key", "set_heater_start", "set_heater_threshold"):
             await self._call(op, PldSwitchRequest(on=True))
 

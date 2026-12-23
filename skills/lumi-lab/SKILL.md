@@ -160,8 +160,10 @@ hand move of the sample stage, remind the person to re-align the heating laser o
 sample, before heating if possible (`procedures/ld-alignment.md`). A
 Mask1 move or homing refused with `chamber_state.motion.sample_too_low` set means the sample
 sits below its height threshold: ask the person to raise it (by hand), do not retry.
-**[hard]** Never start heating while `sample_too_low` is set. Nothing refuses it for you:
-the sensor blocks only Mask1, so read it before `initiate_heating_laser`.
+**[hard]** Never start heating while `sample_too_low` is set: remind the person to raise
+the sample to deposition height by hand, and read the flag again before going on. Read it
+before `initiate_heating_laser`, which is refused while it is set. That is the only refusal:
+`chamber.pld` heater ops and a heater that is already on are not checked.
 
 The pressure is set by pld-service itself under the default driver, control first, then
 the setpoint:

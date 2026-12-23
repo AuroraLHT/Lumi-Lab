@@ -247,6 +247,23 @@ async def test_heater_on_and_off(fake):
         "set_temperature_control", "set_heater_threshold", "set_heater_start", "set_heater_key")]
 
 
+async def test_the_heating_laser_stays_off_while_the_sample_is_low(fake):
+    handler, client = fake
+    client.state.motion.sample_too_low = True
+    with pytest.raises(RuntimeError, match="too low.*raise it to deposition height"):
+        await handler.initiate_heating_laser(Empty())
+    assert client.calls == []  # not even the key
+    # Switching it off is never held up by the sensor.
+    client.state.heater.temperature = 150.0
+    await handler.manager.turn_off_heating_laser()
+    assert ("set_heater_key", {"on": False}) in client.calls
+    # Raised by hand: it goes ahead.
+    client.calls.clear()
+    client.state.motion.sample_too_low = False
+    await handler.initiate_heating_laser(Empty())
+    assert client.calls[0] == ("set_heater_key", {"on": True})
+
+
 async def test_a_failed_warm_up_sets_the_current_back_and_says_so(fake):
     # Left alone, a warm-up that fails part-way holds the heater open-loop at its last
     # step. It goes back to where it started and the task fails, saying so.
