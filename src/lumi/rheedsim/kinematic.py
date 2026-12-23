@@ -413,8 +413,9 @@ class Kinematic:
         inner potential they all look alike. With one, the beam bends at the face it
         enters and the face it leaves by: the top, or any pair of the facets."""
         tops = [(_UP, 1.0)]
-        if scene.U > 0 and scene.request.morphology.facets:
-            tops = [(_facet_normal(scene, f), f.strength) for f in scene.request.morphology.facets if f.strength > 0]
+        facets = [f for f in scene.request.morphology.facets if f.strength > 0]
+        if scene.U > 0 and facets:
+            tops = [(_facet_normal(scene, f), f.strength) for f in facets]
         entries = [(n, w) for n, w in tops if n @ scene.k_in < 0]
         if not entries:  # every facet faces away: in through the top
             entries = [(_UP, 1.0)]

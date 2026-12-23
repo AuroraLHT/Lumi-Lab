@@ -221,3 +221,11 @@ def test_facets_without_islands_say_so():
     meta, _ = simulate(req(Morphology(facets=[Facet(normal=[0, 0, 1])])), image=False)
     assert any("set islands above 0" in w for w in meta.warnings)
     assert not any(s.kind == "facet" for s in meta.spots)
+
+
+def test_facets_of_no_strength_leave_the_islands_as_they_were():
+    plain = Morphology(islands=1, inner_potential_v=15)
+    off = Morphology(islands=1, inner_potential_v=15, facets=[Facet(normal=[0, 0, 1], strength=0)])
+    (_, a), (_, b) = simulate(req(plain)), simulate(req(off))
+    assert a.max() == 1
+    np.testing.assert_array_equal(a, b)

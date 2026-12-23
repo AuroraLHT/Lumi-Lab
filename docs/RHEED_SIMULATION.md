@@ -190,6 +190,10 @@ in `RheedSimRequest` (`lumi/contracts/payloads/simulation.py`) when the user set
 | $D_z$ | island height | Å | `morphology.island_height_nm`; unset = $D$ |
 | $(hkl)_f$ | a side face of the islands, outward plane | – | `morphology.facets[].normal` |
 | $S_f$ | that face's strength | – | `morphology.facets[].strength` |
+| $D_f$ | that face's size | Å | `morphology.facets[].size_nm`; unset = $D$ |
+| $\mathsf T_f$, $\mathsf R_f$ | rotation from lab, and from crystal, to the face's frame (§9) | – | |
+| $w_N$ | share of slabs $N$ cells deep (§9a) | – | |
+| $\lvert t\rvert^2$ | transmission of a wave leaving through a face (§9a) | – | |
 | $V_0$ | mean inner potential | V | `morphology.inner_potential_v` |
 | $U$ | what $V_0$ adds to $k_z^2$ inside the crystal (§9a) | Å⁻² | |
 | $k_z'$ | normal component of a wavevector inside the crystal | Å⁻¹ | |
@@ -831,35 +835,200 @@ drawn out into vertical streaks.
 ### Facets
 
 Each entry of `morphology.facets` is one side face of the islands, an outward plane
-$(hkl)$. It gets the sum of §5–7 in its own frame ($z$ along the facet's normal, $x$
-along the beam's direction on it): its own surface cell, rods, attenuation and Ewald
-crossings. On the screen these are inclined streaks through the bulk spots, e.g. at 35.3°
-from horizontal for (001) facets on a cubic (111) surface seen along $[1\bar10]$. A rod is
-drawn only where the wave leaves on the facet's outer side, so one facet gives one tilt
-sense and an asymmetric pattern; list the faces on the other side too for a chevron. Width and
-depth come from the facet's `size_nm`. A facet turned away from the beam is taken as
-reached through the island, with no refraction on the way in.
+$(hkl)_f$. It gets the sum of §5–7 in its own frame, so its rods run along its own normal
+and show on the screen as inclined streaks through the bulk spots. Primed quantities are
+inside the crystal (§9a); without an inner potential, drop the primes and set $U=0$.
+
+**The face's frame.** From the plane's normal in the lab frame and the beam's direction
+along the face:
+
+$$
+\hat{\mathbf n}_f=\frac{\mathsf R\,\mathsf A^*(h,k,l)_f^\mathsf T}{\lvert\mathsf R\,\mathsf A^*(h,k,l)_f^\mathsf T\rvert},\qquad
+\hat{\mathbf x}_f=\frac{\mathbf k_\text{in}-(\mathbf k_\text{in}\cdot\hat{\mathbf n}_f)\,\hat{\mathbf n}_f}{\lvert\mathbf k_\text{in}-(\mathbf k_\text{in}\cdot\hat{\mathbf n}_f)\,\hat{\mathbf n}_f\rvert},\qquad
+\hat{\mathbf y}_f=\hat{\mathbf n}_f\times\hat{\mathbf x}_f
+$$
+
+$$
+\mathsf T_f=\begin{pmatrix}\hat{\mathbf x}_f^\mathsf T\\ \hat{\mathbf y}_f^\mathsf T\\ \hat{\mathbf n}_f^\mathsf T\end{pmatrix}\ \text{(lab to face)},\qquad
+\mathsf R_f=\mathsf T_f\,\mathsf R\ \text{(crystal to face)}
+$$
+
+If the beam meets the face head on, $\hat{\mathbf x}_f$ is taken along
+$\hat{\mathbf n}_f\times\hat y$. A face that does not point up from the surface
+($n_{f,z}\le0$), or that is the surface itself, is refused.
+
+**The face's own rods.** The crystal is cut along $(hkl)_f$ as in §4, which gives the
+face's mesh, its spacing $d_f$ and its rods $\mathbf g$. The top plane is always the first
+termination, index 0.
+
+**Waves.** The incident wave is refracted only if it meets the face from outside. A face
+turned away from the beam is taken as reached through the island, with no refraction:
+
+$$
+\mathbf k_\text{in}^f=\mathsf T_f\,\mathbf k_\text{in},\qquad
+k_{\text{in},z}'^{\,f}=\begin{cases}-\sqrt{(k_{\text{in},z}^f)^2+U} & k_{\text{in},z}^f<0\\[2pt] k_{\text{in},z}^f & \text{otherwise}\end{cases}
+$$
+
+A pixel's outgoing wave (§3) is $\mathbf k_\text{out}^f=\mathsf T_f\,\mathbf k_\text{out}$, and
+its momentum transfer in the face's frame is
+
+$$
+\mathbf q_\parallel^f=\mathbf k_{\text{out},\parallel}^f-\mathbf k_{\text{in},\parallel}^f,\qquad
+q_z^f=\sqrt{(k_{\text{out},z}^f)^2+U}-k_{\text{in},z}'^{\,f}
+$$
+
+The face lights a pixel only if $k_{\text{out},z}^f>0$, that is, if the wave leaves on the
+face's outer side, and only above the surface's shadow edge. So one face gives one tilt
+sense and a lopsided pattern; list the faces on the other side too for a chevron.
+
+**Depth.** The face's size $D_f$ (`size_nm`, or the island size $D$ if unset) sets how many
+repeats lie under it. A face has no depth spread and no roughness:
+
+$$N_f=\max\!\left(1,\ \operatorname{round}\frac{D_f}{d_f}\right),\qquad \beta_r=0$$
+
+**Width.** $D_f$ also sets the rods' width, and the beam divergence is turned into the
+face's frame, with $\sigma_f=2\pi/D_f$ and $\sigma_\delta$ as FWHMs turned into $\sigma$ (§7):
+
+$$
+\Sigma^f=\sigma_\delta^2\;\mathsf T_f\left(\hat{\mathbf p}\hat{\mathbf p}^\mathsf T+\hat{\mathbf y}\hat{\mathbf y}^\mathsf T\right)\mathsf T_f^\mathsf T,\qquad
+\sigma_x^2=\sigma_f^2+\Sigma^f_{xx},\quad
+\sigma_y^2=\sigma_f^2+\Sigma^f_{yy},\quad
+\sigma_z=\sqrt{\Sigma^f_{zz}}
+$$
+
+**Image of one face.** As in §7, with one more off-diagonal term from the divergence:
+
+$$
+\mathsf C_f=\begin{pmatrix}\sigma_x^2&\Sigma^f_{xy}\\ \Sigma^f_{xy}&\sigma_y^2\end{pmatrix}+s_p^2\,\mathsf J_f\mathsf J_f^\mathsf T,\qquad
+I_f=\lvert t(k_{\text{out},z}^f)\rvert^2\sum_{\mathbf g}\lvert\Psi_f(\mathbf g,q_z^f)\rvert^2\,
+\frac{\sigma_x\sigma_y}{\sqrt{\det\mathsf C_f}}\,
+\exp\!\left(-\tfrac12(\mathbf q_\parallel^f-\mathbf g)^\mathsf T\mathsf C_f^{-1}(\mathbf q_\parallel^f-\mathbf g)\right)
+$$
+
+$\mathsf J_f$ is the pixel's footprint in $\mathbf q_\parallel^f$, $\Psi_f$ is §6's amplitude
+for the face's cell, and $\lvert t\rvert^2$ is the exit transmission of §9a.
+$\lvert\Psi_f\rvert^2$ is tabulated on 768 values of $q_z^f$ over the range the face's
+pixels cover, padded by 5 % at each end; a pixel reads the nearest one.
+
+**Adding the faces.** Each face is scaled to its own maximum, weighted by its strength
+$S_f$ and added to the transmission spots. The sum is then scaled to 1 again, before the
+islands' share $\chi$ is applied (§10):
+
+$$\hat I_\text{isl}=\operatorname{unit}\!\Big(\operatorname{unit}(I_\text{spots})+\sum_f S_f\operatorname{unit}(I_f)\Big),\qquad \operatorname{unit}(I)=I/\max I$$
+
+So $S_f$ sets a face against the spots and the other faces. It does not make the islands
+brighter against the flat surface; that is $\chi$.
+
+**Tilt on the screen.** The beam runs nearly along $\hat x$, so a rod appears along its
+normal's projection on $(y,z)$. Its angle $\psi$ from the vertical is
+
+$$\tan\psi\approx\frac{n_{f,y}}{n_{f,z}}$$
+
+For (001) facets on a cubic (111) surface seen along $[1\bar10]$ that is 54.7° from the
+vertical, 35.3° from the horizontal; for $(11\bar1)$ it is 70.5° and 19.5°.
+
+**Spot list.** The Ewald sphere crosses a face's rod at
+$\mathbf k_{\text{out},\parallel}^f=\mathbf k_{\text{in},\parallel}^f+\mathbf g$, as in §5.
+These are the `facet` spots, listed when they leave above the surface.
+
+Facets are part of the islands: with `islands` = 0 they are not drawn, and the result
+carries a warning.
 
 ## 9a. Refraction, depth and roughness
 
 All three are off by default.
 
 **Inner potential** $V_0$ (`inner_potential_v`). Crossing a face keeps the momentum along
-it and changes the normal part,
+it and changes the normal part:
 
-$$k_z'^2=k_z^2+U,\qquad U=\lvert\mathbf k(E+eV_0)\rvert^2-\lvert\mathbf k(E)\rvert^2,$$
+$$k_z'^2=k_z^2+U,\qquad U=\lvert\mathbf k(E+eV_0)\rvert^2-\lvert\mathbf k(E)\rvert^2$$
 
-on the way in and on the way out. Rods therefore stay where they are. The $q_z$ a pixel
-shows is $\sqrt{k_{z,\text{out}}^2+U}+\sqrt{k_{z,\text{in}}^2+U}$, so the maxima along a
-streak move towards the shadow edge, most of all close to it. A wave leaving with
-$k_z$ is dimmed by $\lvert 2k_z/(k_z+k_z')\rvert^2$. Transmission spots go in and out
-through the top face, or, when facets are listed, through every pair of them that faces
-the right way, each pair giving its own shifted copy.
+It applies on the way in and on the way out. Rods therefore stay where they are, and the
+$q_z$ a pixel of the surface pattern shows is
 
-**Depth.** `layers` may be a fraction (the mix of the two whole numbers beside it) and
-have a spread `layers_sigma`; slabs of different depth add by intensity. A slab of $N$
-cells is the top cell's amplitude times $(1-\rho^N)/(1-\rho)$, $\rho=e^{-i\mathbf
-q\cdot\mathbf a_3-\mu d}$.
+$$
+q_z=\sqrt{k_{\text{out},z}^2+U}+\sqrt{k_{\text{in},z}^2+U}
+$$
+
+Its smallest value, at the horizon ($k_{\text{out},z}=0$), is no longer
+$-k_{\text{in},z}$ (§5) but
+
+$$q_{z,0}=\sqrt{k_{\text{in},z}^2+U}+\sqrt U=-k_{\text{in},z}'+\sqrt U$$
+
+so maxima along a streak with $q_z$ below that never leave the crystal, and the others
+move towards the shadow edge, most of all close to it. The attenuation $\mu$ (§6) uses the
+normal components inside the crystal, $\sin\alpha=\lvert k_z'\rvert/\lvert\mathbf
+k_\text{in}\rvert$.
+
+**Transmission at the exit.** A wave leaving with normal component $k_z$ outside is
+multiplied by
+
+$$\lvert t(k_z)\rvert^2=\left(\frac{2k_z}{k_z+\sqrt{k_z^2+U}}\right)^2$$
+
+which is 1 without an inner potential and falls to 0 along the face with one. The whole
+surface image, $I_\text{surf}$ of §7, is multiplied by it pixel by pixel; so are the
+listed spots, each at its own exit wave. The factor for the way in is the same for every
+pixel of a face and is left out.
+
+**Transmission spots, path by path.** A wave through an island bends at the face it enters
+and at the face it leaves by. The faces considered are the facets with $S_f>0$, or the top
+face alone if there are none or $U=0$. It can enter by any of them that faces the
+beam, $\hat{\mathbf n}\cdot\mathbf k_\text{in}<0$ (by the top if none does), and leave by
+any. Write $\mathbf k'=\operatorname{in}(\mathbf k,\hat{\mathbf n})$ for the wave inside a
+face with normal $\hat{\mathbf n}$:
+
+$$
+\operatorname{in}(\mathbf k,\hat{\mathbf n})=\mathbf k+\left(\operatorname{sgn}(k_n)\sqrt{k_n^2+U}-k_n\right)\hat{\mathbf n},\qquad k_n=\hat{\mathbf n}\cdot\mathbf k
+$$
+
+For each pair (entry $a$, exit $b$):
+
+$$
+\mathbf k_a'=\operatorname{in}(\mathbf k_\text{in},\hat{\mathbf n}_a),\qquad
+\mathbf q=\operatorname{in}(\mathbf k_\text{out},\hat{\mathbf n}_b)-\mathbf k_a',\qquad
+w_{ab}=\frac{S_aS_b}{\sum_{a',b'}S_{a'}S_{b'}}
+$$
+
+with $S=1$ for the top face. The image is §9's sum with this $\mathbf q$, over the pixels
+with $\hat{\mathbf n}_b\cdot\mathbf k_\text{out}>0$:
+
+$$
+I_\text{spots}=\sum_{a,b}w_{ab}\,\lvert t(\hat{\mathbf n}_b\cdot\mathbf k_\text{out})\rvert^2\,I_\text{isl}(\mathbf q)
+$$
+
+A bulk point $\mathbf G$ is used if its excitation error, now measured inside the crystal,
+
+$$\varepsilon=\lvert\mathbf k_a'+\mathbf G\rvert-\sqrt{\lvert\mathbf k_\text{in}\rvert^2+U}$$
+
+is within $3\sigma_\varepsilon$. Its spot is listed where the wave comes out: the
+$\mathbf k_\text{out}$ whose $\operatorname{in}(\mathbf k_\text{out},\hat{\mathbf n}_b)$ is
+$\mathbf k_a'+\mathbf G$. If there is none (total reflection), it is not listed. So each
+pair gives its own shifted copy of the spots.
+
+**Depth.** A slab of $N$ cells is the top cell's amplitude $\Psi_1$ times a geometric sum,
+$\rho$ being one step down $\mathbf a_3$. Slabs of different depth, with shares $w_N$, add
+by intensity:
+
+$$
+\lvert\Psi\rvert^2=\left\lvert\frac{\Psi_1}{1-\rho}\right\rvert^2\sum_N w_N\left\lvert1-\rho^N\right\rvert^2,\qquad
+\rho=e^{-i\mathbf q\cdot\mathbf a_3-\mu d}
+$$
+
+The shares, for `layers` $=\bar N$ and `layers_sigma` $=\sigma_N$:
+
+- **$\sigma_N=0$:** a whole $\bar N$ is that one slab. A fraction $\bar N=n+x$ is
+  $w_n=1-x$, $w_{n+1}=x$.
+- **$\sigma_N>0$:** a normal distribution over whole numbers, normalised to 1:
+
+$$
+w_N\propto e^{-(N-\bar N)^2/2\sigma_N^2},\qquad
+N=\max(1,\lfloor\bar N-3\sigma_N\rfloor),\dots,\lceil\bar N+3\sigma_N\rceil
+$$
+
+Cut off at one cell, the mean depth comes out above $\bar N$ when $\sigma_N$ is
+comparable to it. `layers_sigma` needs `layers`; without it the request is refused. With
+`layers` set, the number of layers the result reports is the deepest one,
+$\lceil\bar N+3\sigma_N\rceil$. Unset, it is §4's $N_\text{layers}$, one slab.
 
 **Roughness.** `roughness_beta` is Robinson's $\beta$ (here $\beta_r$), each further layer covering a share
 $\beta_r$ of the one below: $\lvert\Psi\rvert^2$ is multiplied by
@@ -871,6 +1040,40 @@ point and $((1-\beta_r)/(1+\beta_r))^2$ halfway between two. It applies to the s
 [Rob86]. Using these inside a kinematic sum, the depth distribution and the treatment of
 facets are modelling choices.
 
+### The `morphology` fields at a glance
+
+$L/p$ is the camera length in pixels, 4288 on the lab camera.
+
+| Field | Default | Enters | Effect on the picture |
+|---|---|---|---|
+| `terrace_nm` | 50 | $\sigma_x,\sigma_y$ (§7) | Streak width $\approx\frac{L}{p}\frac{\sigma_y}{\lvert\mathbf k_\text{in}\rvert}$ px; streak length $\approx\frac{L}{p}\frac{\sigma_x}{k_{\text{out},z}}$ px (both as $\sigma$) |
+| `mean_free_path_nm` | 10 | $\mu$ (§6) | Shorter: fewer cells interfere, so softer maxima along the streaks |
+| `debye_waller_b` | 0.5 | $e^{-B_js^2}$ (§6) | Larger: dimmer far from the shadow edge |
+| `inner_potential_v` | 0 | $U$ in $q_z$, $\mu$ and $\lvert t\rvert^2$ (§9a) | Maxima along a streak move towards the shadow edge; grazing exits dim |
+| `layers` | unset | $w_N$ (§9a) | Fewer: longer, weaker maxima |
+| `layers_sigma` | 0 | $w_N$ (§9a) | Washes out the fringes between maxima |
+| `roughness_beta` | 0 | the $\beta_r$ factor (§9a) | Streaks fade between Bragg points |
+| `islands` | 0 | $\chi$ (§10) | Share of the pattern that is islands |
+| `island_nm` | 5 | $\sigma_D$ (§9) | Spot width $\approx\frac{L}{p}\frac{\sigma_D}{\lvert\mathbf k_\text{in}\rvert}$ px |
+| `island_height_nm` | unset | $\sigma_{D_z}$ (§9) | Spot height, likewise with $\sigma_{D_z}$ |
+| `facets[].normal` | – | $\hat{\mathbf n}_f$ (§9) | Tilt of the inclined streaks |
+| `facets[].strength` | 1 | $S_f$ (§9), $w_{ab}$ (§9a) | Brightness against the spots |
+| `facets[].size_nm` | unset | $\sigma_f$, $N_f$ (§9) | Smaller: wider, longer inclined streaks |
+
+**Spacing of the maxima along a streak.** Successive Bragg orders on one rod are $2\pi/d$
+apart in $q_z$, so without an inner potential they are about
+
+$$\Delta v\approx\frac{L}{p}\,\frac{2\pi/d}{\lvert\mathbf k_\text{in}\rvert}\ \text{px}$$
+
+apart on the screen (some may be extinct). For YSZ(111) at 25 keV that is 111 px; the
+simulator gives 114 and 113. An inner potential stretches the spacing by about
+$k_z'/k_{\text{out},z}$, most near the shadow edge: with 15 V, 140 and then 120 px.
+
+The streak length is first order in $\sigma_x$, so it holds while the streak is short
+against its distance from the shadow edge, and the Bragg maxima along it change what is
+seen. For one-cell slabs of YSZ(111) at 2.1° it gives 9.5 px for 40 nm terraces (simulated
+9.3) and 19.0 px for 20 nm (17.4).
+
 ## 10. Composing the image
 
 $$
@@ -880,8 +1083,8 @@ I=(1-\chi)\,\hat I_\text{surf}+\chi\,\hat I_\text{isl}
 $$
 
 - $\hat I$ is each component divided by its own maximum.
-- With facets, $\hat I_\text{isl}$ is the transmission spots' $\hat I$ plus
-  $S_f\,\hat I_f$ for each face $f$. That sum is not normalised again.
+- With facets, $\hat I_\text{isl}$ is the transmission spots and every face added up, then
+  divided by the maximum of that sum (§9, "Adding the faces").
 - $r_\text{spec}$ and $r_\text{dir}$ are pixel distances to the specular spot and the
   direct beam.
 - $w=0.25H$ sets the width of the diffuse halo.
