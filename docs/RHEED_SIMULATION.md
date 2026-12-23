@@ -15,6 +15,8 @@ itself; rerun it after changing the code.
 
 Contents:
 
+- [What has been added for fidelity](#what-has-been-added-for-fidelity)
+
 0. [Symbols](#0-symbols)
 1. [Units and frames](#1-units-and-frames)
 2. [The electron](#2-the-electron)
@@ -25,6 +27,7 @@ Contents:
 7. [From rods to a picture: streaks](#7-from-rods-to-a-picture-streaks)
 8. [Reconstructions](#8-reconstructions)
 9. [3D islands: transmission spots](#9-3d-islands-transmission-spots)
+    - 9a. [Refraction, depth and roughness](#9a-refraction-depth-and-roughness)
 10. [Composing the image](#10-composing-the-image)
 11. [Labels](#11-labels)
 12. [Worked example](#12-worked-example)
@@ -34,6 +37,62 @@ Contents:
 16. [The twin's RHEED camera](#16-the-twins-rheed-camera)
 
 ---
+
+## What has been added for fidelity
+
+The first version drew the rods of an ideal flat surface and round island spots, with no
+refraction. These have been added since.
+
+**December 2026: options in `morphology`, all off by default.** A scene that sets none of
+them looks as it did before, so nothing below improves a pattern until you turn it on.
+
+| Added | Field | What it changes in the picture | Fig. 0 | Details |
+|---|---|---|---|---|
+| Refraction by the mean inner potential | `inner_potential_v` (V) | The bright points along a streak move towards the shadow edge, by tens of px for 10–20 V. The streaks and the Laue-circle crossings stay where they are. What leaves at a grazing angle is dimmer. | b | [§9a](#9a-refraction-depth-and-roughness) |
+| Films a few cells deep, or of mixed depth | `layers` (may be a fraction), `layers_sigma` | Thinner films have longer, weaker maxima along the streaks. A spread in depth washes out the fringes between them. At about 2° incidence, absorption already keeps the beam to the top few cells, so only films thinner than that look different. | c | [§9a](#9a-refraction-depth-and-roughness) |
+| Roughness of the top surface | `roughness_beta` (0–0.95) | The streak fades between its Bragg points, which keep their brightness. | d | [§9a](#9a-refraction-depth-and-roughness) |
+| Islands lower or taller than they are wide | `island_height_nm` | Low islands draw each transmission spot out into a short vertical streak. | f | [§9](#9-3d-islands-transmission-spots) |
+| Island side faces | `facets`: plane, `strength`, `size_nm` | Inclined streaks through the transmission spots. One face tilts one way, which makes the pattern lopsided; faces on both sides make chevrons. | g, h | [§9](#facets) |
+
+![What each option does](img/rheed_sim/fidelity.png)
+
+*Fig. 0. Each option on its own, on YSZ(111) along [1-10]. (a) and (e) are the patterns
+without any. The two faces in (h) are not mirror images: (001) is 55° from the surface
+and (11-1) 71°, so their streaks slope differently.*
+
+**September 2026: always on.**
+
+| Added | What it changes | Details |
+|---|---|---|
+| Divergence acts at right angles to the beam | It blurs the spots. Before, it widened the rods in every direction, which lit up their Bragg points and looked like islands on a flat surface. | [§7](#7-from-rods-to-a-picture-streaks) |
+| Each pixel averages the rod over its own area | Narrow rods no longer vanish or differ between mirror-image spots. | [§7](#7-from-rods-to-a-picture-streaks) |
+| Lab screen fitted to two real recordings | Spot positions on the lab camera, to 0.7 px. | [§12](#12-worked-example) |
+| Beam shift | The pattern can sit off the camera's axis. | [§3](#3-the-screen-pixel--outgoing-wavevector) |
+
+**How far to trust it**
+
+- **Positions** of the Laue-circle spots are checked against the two lab recordings.
+- **The December options are checked against formulas only**
+  (`tests/rheedsim/test_morphology.py`). No measured pattern has been fitted with them yet.
+- **Refraction does not by itself explain the lab recordings.** See
+  [§12](#12-worked-example).
+- **Multiple scattering is still missing**, so intensities stay qualitative. See
+  [§13](#13-what-it-leaves-out).
+
+**Using them.** For example, faceted islands on a film about four cells deep:
+
+```json
+"morphology": {
+  "terrace_nm": 3,
+  "inner_potential_v": 15,
+  "layers": 4, "layers_sigma": 1,
+  "islands": 0.5, "island_nm": 6, "island_height_nm": 3,
+  "facets": [{"normal": [0, 0, 1]}, {"normal": [1, 1, -1], "strength": 0.5}]
+}
+```
+
+`inner_potential_v` is about 10–20 V for oxides. Facets show only when `islands` is above
+0, and each facet's plane must point up from the surface.
 
 ## 0. Symbols
 
@@ -99,7 +158,7 @@ in `RheedSimRequest` (`lumi/contracts/payloads/simulation.py`) when the user set
 | $\hat{\mathbf e}_x, \hat{\mathbf e}_y$ | in-plane unit vectors along $[uvw]$ and $\hat{\mathbf n}\times\hat{\mathbf e}_x$ | – | |
 | $\phi$ | azimuth offset: the sample turned about $\hat{\mathbf n}$ | rad | `surface.azimuth_offset_deg` |
 | $\mathsf R$ | rotation from crystal to lab frame | – | |
-| $N_\text{layers}$ | number of $\mathbf a_3$ repeats summed in the slab | – | `morphology.layers` |
+| $N_\text{layers}$ | number of $\mathbf a_3$ repeats summed in the slab | – | `morphology.layers` (mean), `layers_sigma` (spread) |
 
 **Rods and scattering**
 
@@ -127,7 +186,14 @@ in `RheedSimRequest` (`lumi/contracts/payloads/simulation.py`) when the user set
 | $\mathsf M$ | reconstruction matrix (rows = supercell vectors in $\mathbf a_1,\mathbf a_2$ units) | – | `surface.reconstructions[].matrix` |
 | $\boldsymbol\nu$ | integer indices of a superlattice rod | – | |
 | $S$ | reconstruction strength | – | `reconstructions[].strength` |
-| $D$ | island size | Å | `morphology.island_nm` |
+| $D$ | island size along the surface | Å | `morphology.island_nm` |
+| $D_z$ | island height | Å | `morphology.island_height_nm`; unset = $D$ |
+| $(hkl)_f$ | a side face of the islands, outward plane | – | `morphology.facets[].normal` |
+| $S_f$ | that face's strength | – | `morphology.facets[].strength` |
+| $V_0$ | mean inner potential | V | `morphology.inner_potential_v` |
+| $U$ | what $V_0$ adds to $k_z^2$ inside the crystal (§9a) | Å⁻² | |
+| $k_z'$ | normal component of a wavevector inside the crystal | Å⁻¹ | |
+| $\beta_r$ | roughness of the top surface | – | `morphology.roughness_beta` |
 | $F(\mathbf G)$ | bulk structure factor of one conventional cell | Å | |
 | $\Sigma_i$ | Gaussian covariance of a transmission spot in $\mathbf q$ | Å⁻² | |
 | $\varepsilon$ | excitation error, distance of $\mathbf G$ from the Ewald sphere | Å⁻¹ | |
@@ -309,6 +375,9 @@ N_\text{layers}=\left\lceil\frac{6.9}{\mu_{\min}\,d}\right\rceil,\qquad
 \mu_{\min}=\frac{1/\sin\theta+1}{2\Lambda},\qquad 2\le N_\text{layers}\le 300
 $$
 
+With an inner potential, $\sin\theta$ here is the angle inside the crystal,
+$\sqrt{\sin^2\theta+U/\lvert\mathbf k_\text{in}\rvert^2}$ (§9a).
+
 **Source:** surface crystallography [IC04 ch. 3, PDW04]. The mesh search, tie-breaking
 and slab depth rule are modelling choices.
 
@@ -462,6 +531,10 @@ planes scatter in antiphase ($F\propto f_\text{Sr}-f_\text{Ti}-f_\text{O}$, near
 for electrons), and there the termination decides between a small peak and a dip.
 Left of $q_z=-k_{\text{in},z}$ the wave would leave into the crystal.*
 
+The equations of this section are for no inner potential. With one, $q_z$ and both angles
+in $\mu$ are those inside the crystal (§9a). The sum over repeats is done in closed form,
+which is also how a fractional or spread depth is handled (§9a).
+
 In the code, $\lvert\Psi\rvert^2$ is precomputed per rod on 768 $q_z$ samples, and only
 for rods a visible pixel can reach.
 
@@ -500,13 +573,13 @@ On top of the Bragg peaks:
   fall with $q_z$.
 - **Termination.** The termination mostly changes the troughs.
 
-A measured rocking curve also shows what §13 leaves out:
+A measured rocking curve also shows:
 
-- **Refraction.** The mean inner potential $V_0$ (≈10–15 V in oxides) bends the beam
+- **Refraction**, which the simulator includes when `inner_potential_v` is set (§9a). The mean inner potential $V_0$ (≈10–15 V in oxides) bends the beam
   into the crystal, $\sin^2\theta_\text{inside}=\sin^2\theta+V_0/E$. At 3° and
   20 keV that is about 3.3° inside, so real peaks appear at noticeably lower external
   angles than $\theta_l$.
-- **Dynamical features.** Surface-wave resonances add peaks and dips.
+- **Dynamical features**, which it leaves out (§13). Surface-wave resonances add peaks and dips.
 
 **For growth monitoring.** During growth the specular intensity also oscillates with
 coverage. The oscillations are strongest halfway between Bragg peaks, where waves from
@@ -684,6 +757,9 @@ The spot list carries all of these, and Fig. 6 is drawn from it:
   direction of $d$ (from $\sigma_x,\sigma_y$). Narrow rods therefore list only the
   maxima the Laue circle happens to cross; wide rods list every one along the streak.
 - **`bulk`**: the island spots, when `islands` > 0.
+- **`facet`**: where the sphere crosses the rods of an island's side face (§9).
+
+With an inner potential, `streak_max` and `bulk` spots move as §9a says; `rod` spots do not.
 
 **Source:** that terraces broaden rods into streaks is textbook [IC04 ch. 8, LC84,
 PLC85]. Those papers derive the real line shape, which is closer to Lorentzian for
@@ -722,10 +798,10 @@ $\mathbf G=\mathsf R\,\mathsf A^*(h,k,l)^\mathsf T$, broadened by the island siz
 
 $$
 F(\mathbf G)=\sum_{j\in\text{cell}}o_j\,f_j(s)\,e^{-B_js^2}\,e^{2\pi i\,(h,k,l)\cdot\mathbf x_j},\qquad
-\Sigma_i=\sigma_D^2\,\mathsf 1+\sigma_\delta^2\left(\hat{\mathbf p}\hat{\mathbf p}^\mathsf T+\hat{\mathbf y}\hat{\mathbf y}^\mathsf T\right)
+\Sigma_i=\operatorname{diag}(\sigma_D^2,\sigma_D^2,\sigma_{D_z}^2)+\sigma_\delta^2\left(\hat{\mathbf p}\hat{\mathbf p}^\mathsf T+\hat{\mathbf y}\hat{\mathbf y}^\mathsf T\right)
 $$
 
-with $\sigma_D=2\pi/D$ and $\sigma_\delta$ as FWHMs turned into $\sigma$ (§7), and
+with $\sigma_D=2\pi/D$, $\sigma_{D_z}=2\pi/D_z$ and $\sigma_\delta$ as FWHMs turned into $\sigma$ (§7), and
 $\hat{\mathbf p}=(\sin\theta,0,\cos\theta)$: the divergence spreads a spot at right
 angles to $\mathbf k_\text{in}$ only, as it does a rod. With the pixel's footprint
 $\mathsf C=\Sigma_i+s_p^2\mathsf J_3\mathsf J_3^\mathsf T$ ($\mathsf J_3$: $\partial\mathbf q/\partial u$,
@@ -760,7 +836,7 @@ along the beam's direction on it): its own surface cell, rods, attenuation and E
 crossings. On the screen these are inclined streaks through the bulk spots, e.g. at 35.3°
 from horizontal for (001) facets on a cubic (111) surface seen along $[1\bar10]$. A rod is
 drawn only where the wave leaves on the facet's outer side, so one facet gives one tilt
-sense and an asymmetric pattern; list the mirror face too for a full chevron. Width and
+sense and an asymmetric pattern; list the faces on the other side too for a chevron. Width and
 depth come from the facet's `size_nm`. A facet turned away from the beam is taken as
 reached through the island, with no refraction on the way in.
 
@@ -785,10 +861,15 @@ have a spread `layers_sigma`; slabs of different depth add by intensity. A slab 
 cells is the top cell's amplitude times $(1-\rho^N)/(1-\rho)$, $\rho=e^{-i\mathbf
 q\cdot\mathbf a_3-\mu d}$.
 
-**Roughness.** `roughness_beta` is Robinson's $\beta$, each further layer covering a share
-$\beta$ of the one below: $\lvert A\rvert^2$ is multiplied by
-$(1-\beta)^2/\lvert 1-\beta e^{-i\mathbf q\cdot\mathbf a_3}\rvert^2$, which is 1 at a Bragg
-point and $((1-\beta)/(1+\beta))^2$ halfway between two.
+**Roughness.** `roughness_beta` is Robinson's $\beta$ (here $\beta_r$), each further layer covering a share
+$\beta_r$ of the one below: $\lvert\Psi\rvert^2$ is multiplied by
+$(1-\beta_r)^2/\lvert 1-\beta_r e^{-i\mathbf q\cdot\mathbf a_3}\rvert^2$, which is 1 at a Bragg
+point and $((1-\beta_r)/(1+\beta_r))^2$ halfway between two. It applies to the surface, not to facets.
+
+**Source:** refraction at a potential step and its transmission factor are textbook
+[IC04, PDW04]. The roughness factor is the $\beta$ model of surface X-ray diffraction
+[Rob86]. Using these inside a kinematic sum, the depth distribution and the treatment of
+facets are modelling choices.
 
 ## 10. Composing the image
 
@@ -799,6 +880,8 @@ I=(1-\chi)\,\hat I_\text{surf}+\chi\,\hat I_\text{isl}
 $$
 
 - $\hat I$ is each component divided by its own maximum.
+- With facets, $\hat I_\text{isl}$ is the transmission spots' $\hat I$ plus
+  $S_f\,\hat I_f$ for each face $f$. That sum is not normalised again.
 - $r_\text{spec}$ and $r_\text{dir}$ are pixel distances to the specular spot and the
   direct beam.
 - $w=0.25H$ sets the width of the diffuse halo.
@@ -819,8 +902,8 @@ The NPY result is this float32 $I\in[0,1]$. The JPEG maps it through `scale`:
 | `sqrt` | $\sqrt I$ |
 | `log` | $1+\log_{10}(\max(I,10^{-3}))/3$ |
 
-Spot intensities in the list are normalised per kind (rod, fractional, streak_max, bulk)
-to the strongest spot of that kind in view.
+Spot intensities in the list are normalised per kind (rod, fractional, streak_max, bulk,
+facet) to the strongest spot of that kind in view.
 
 **Source:** all modelling choices (display, not physics).
 
@@ -831,6 +914,8 @@ to the strongest spot of that kind in view.
 - **`h k l`** (kinds `streak_max`, `bulk`): a bulk reciprocal-lattice point in the
   structure's own cell. The in-plane part is the rod's; $l$ comes from $q_z$ along the
   normal.
+- **`m n on (h k l)`** (kind `facet`): the rod's indices in the primitive mesh of the face
+  $(hkl)$, not of the surface.
 - **`hkl`**: the rod's in-plane momentum in the structure's own reciprocal cell,
   $(h,k,l)=\mathsf A^\mathsf T\mathbf g_\text{crystal}/2\pi$. This is the usual name:
   rod `0 1` of SrTiO₃(001) is $(0,1,0)$. On fcc(001) the mesh is $a/\sqrt2$, so the
@@ -882,20 +967,34 @@ there, which the constant streak spacing over the same rows argues against.
 Zeroth-zone geometry alone fixes only $\lvert\mathbf k_\text{in}\rvert\sin\theta$ and
 $(L/p)/\lvert\mathbf k_\text{in}\rvert$, so the energy has to be known. It is stored with
 each recording (`rheed_energy_kev`). The bright points on those streaks that are *not* on
-the Laue circle are not reproduced yet; see §13.
+the Laue circle are not reproduced yet.
+
+**Does refraction explain them?** Not by itself. The table gives the mean distance from
+each clear maximum off the Laue circle to the nearest predicted one on its streak, as
+$V_0$ is scanned with everything else fixed (2 nm terraces). The last column is what rows
+picked at random score at 10 V.
+
+| Recording | Maxima | 0 V | 4 V | 8 V | 10 V | 14 V | Random rows |
+|---|---|---|---|---|---|---|---|
+| SrTiO₃(001) | 3 | 37 px | 32 px | 46 px | 85 px | 80 px | 74 px |
+| YSZ(111) | 5 | 60 px | 45 px | 42 px | 42 px | 59 px | 53 px |
+
+About 10 V brings three YSZ maxima and one SrTiO₃ maximum closer, two of them to within
+2 px, but moves others away. The two recordings do not agree on a value, and no value
+does much better than chance on so few points. Kikuchi lines crossing the streaks are a
+candidate for the rest, and only a dynamical calculation (§13) would show it.
 
 ## 13. What it leaves out
 
 These belong to a dynamical backend. It would receive the same `Scene` (§3–4) and
 replace §6–9.
 
-- **Multiple scattering.** (There is no dynamical backend yet.) No Kikuchi lines or bands. Rocking curves (intensity versus
-  $\theta$) are only qualitatively right. The specular spot is usually weaker than
+- **Multiple scattering.** There is no dynamical backend yet, so no Kikuchi lines or
+  bands, and rocking curves (intensity versus $\theta$) are only qualitatively right. The specular spot is usually weaker than
   measured. [IC04 ch. 5–7, MB81]
-- **Refraction is off by default** (`morphology.inner_potential_v` = 0, §9a). In the two
-  recordings of §12, the bright points along the streaks away from the Laue circle miss
-  the kinematic Bragg maxima by 10–30 px; refraction together with Kikuchi lines is the
-  likely reason. [IC04]
+- **Refraction is off by default** (`morphology.inner_potential_v` = 0, §9a). Turned
+  on, it does not by itself reproduce the bright points off the Laue circle in the lab's
+  recordings (§12). A facet turned away from the beam is entered without refraction. [IC04]
 - **Inelastic background and energy spread**, beyond the cosmetic halo of §10.
 - **Reconstructed atom positions.** Fractional-rod intensities are a knob (§8).
 - **Real line shapes.** Every broadening is a Gaussian (§7, §9); there are no step
@@ -916,6 +1015,7 @@ Cited from memory. Check volume and page numbers before quoting them.
 | **TPP** | S. Tanuma, C. J. Powell and D. R. Penn, "Calculations of electron inelastic mean free paths", series in *Surface and Interface Analysis* (the TPP-2M formula). | Values for $\Lambda$. §6 |
 | **LC84** | C. S. Lent and P. I. Cohen, "Diffraction from stepped surfaces: I. Reversible surfaces", *Surface Science* **139**, 121 (1984). | Rod line shapes from terraces. §7 |
 | **PLC85** | P. R. Pukite, C. S. Lent and P. I. Cohen, "Diffraction from stepped surfaces: II. Arbitrary terrace distributions", *Surface Science* **161**, 39 (1985). | Same, for general terrace distributions. §7 |
+| **Rob86** | I. K. Robinson, "Crystal truncation rods and surface roughness", *Physical Review B* **33**, 3830 (1986). | The $\beta$ roughness model. §9a |
 | **MB81** | P. A. Maksym and J. L. Beeby, "A theory of RHEED", *Surface Science* **110**, 423 (1981). | Dynamical RHEED; the basis for a future backend. §13 |
 
 ## 15. Code map
@@ -939,6 +1039,7 @@ Cited from memory. Check volume and page numbers before quoting them.
 
 The tests in `tests/rheedsim/` check the geometry against the closed forms above: the
 Laue circle, streak spacing, the specular spot, the wavelength and the Bragg peaks.
+`test_morphology.py` does the same for §9a, island height and facets.
 
 ## 16. The twin's RHEED camera
 

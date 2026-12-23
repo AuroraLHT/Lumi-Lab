@@ -22,6 +22,7 @@ from matplotlib.patches import Arc, FancyArrowPatch, Rectangle  # noqa: E402
 
 from lumi.contracts.payloads.simulation import (  # noqa: E402
     BeamSpec,
+    Facet,
     Morphology,
     RheedSimRequest,
     ScreenSpec,
@@ -30,7 +31,7 @@ from lumi.contracts.payloads.simulation import (  # noqa: E402
 )
 from lumi.rheedsim import StructureStore, simulate  # noqa: E402
 from lumi.rheedsim.geometry import Screen, wavelength  # noqa: E402
-from lumi.rheedsim.kinematic import Kinematic, _Spread  # noqa: E402
+from lumi.rheedsim.kinematic import Kinematic, _Spread, _surface_face  # noqa: E402
 from lumi.rheedsim.scene import build  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "img" / "rheed_sim"
@@ -381,7 +382,7 @@ def fig_rod_profile():
         r = sto(surface=SurfaceSpec(termination=term))
         scene = build(r, StructureStore(None).get("SrTiO3"), LAB)
         qz = scene.k * math.sin(scene.theta) + np.linspace(0.05, 14, 4000)
-        (lat,) = Kinematic()._lattices(scene, np.zeros((2, 1)), qz, _Spread(1e-4, 1e-4, 0.0), 0.03)
+        (lat,) = Kinematic()._lattices(scene, _surface_face(scene), np.zeros((2, 1)), qz, _Spread(1e-4, 1e-4, 0.0), 0.03)
         prof = lat.table[lat.index[-lat.m0, -lat.n0]]
         ax.semilogy(qz, prof, color=color, lw=1.3, label=f"{term}-terminated")
     for order in range(3, 12):
@@ -416,7 +417,7 @@ def _rod_profiles(theta_deg: float, qz: np.ndarray | None = None):
     if qz is None:
         qz = -k_in[2] + np.linspace(0.02, 10, 3000)
     b = 2 * math.pi / A_STO
-    (lat,) = Kinematic()._lattices(scene, np.array([[0.0, 0, 0], [0, b, 2 * b]]), qz, _Spread(1e-4, 1e-4, 0.0), 0.03)
+    (lat,) = Kinematic()._lattices(scene, _surface_face(scene), np.array([[0.0, 0, 0], [0, b, 2 * b]]), qz, _Spread(1e-4, 1e-4, 0.0), 0.03)
     out = []
     for n in (0, 1, 2):
         prof = lat.table[lat.index[-lat.m0, n - lat.n0]]
@@ -467,10 +468,46 @@ def fig_rod_crossings():
     plt.close(fig)
 
 
+# --- 8. what each morphology option does to the picture ---------------------------------------
+
+
+def fig_fidelity():
+    screen = ScreenSpec(camera_length_mm=428.8, pixel_size_mm=0.1, width_px=720, height_px=540,
+                        origin_x_px=375, origin_y_px=130, flip_y=True)
+    one, other = Facet(normal=[0, 0, 1]), Facet(normal=[1, 1, -1])
+    panels = [
+        ("(a) flat, 2 nm terraces", dict(terrace_nm=2)),
+        ("(b) a, inner_potential_v = 15", dict(terrace_nm=2, inner_potential_v=15)),
+        ("(c) a, layers = 1.5", dict(terrace_nm=2, layers=1.5)),
+        ("(d) a, roughness_beta = 0.5", dict(terrace_nm=2, roughness_beta=0.5)),
+        ("(e) islands only, island_nm = 6", dict(islands=1, island_nm=6)),
+        ("(f) e, island_height_nm = 1.5", dict(islands=1, island_nm=6, island_height_nm=1.5)),
+        ("(g) e, facets = (001)", dict(islands=1, island_nm=6, facets=[one])),
+        ("(h) e, facets = (001) and (11-1)", dict(islands=1, island_nm=6, facets=[one, other])),
+    ]
+    fig, axes = plt.subplots(2, 4, figsize=(16, 6.8), sharex=True, sharey=True)
+    for ax, (title, morphology) in zip(axes.flat, panels):
+        _, img = simulate(RheedSimRequest(
+            structure=StructureSpec(name="YSZ"), surface=SurfaceSpec(normal=[1, 1, 1], azimuth=[1, -1, 0]),
+            beam=BeamSpec(energy_kev=25, incidence_deg=2.1), screen=screen,
+            morphology=Morphology(**morphology)))
+        ax.imshow(np.sqrt(img), cmap="gray", vmin=0, vmax=1)
+        ax.set_title(title, fontsize=10)
+        ax.set_ylim(540, 110)
+    for ax in axes[1]:
+        ax.set_xlabel("column $u$ (px)")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("row $v$ (px)")
+    fig.suptitle("Simulated YSZ(111) along [1-10], 25 keV, 2.1$^\\circ$ (sqrt grey scale)")
+    fig.tight_layout()
+    fig.savefig(OUT / "fidelity.png", dpi=110)
+    plt.close(fig)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for f in (fig_geometry_side, fig_geometry_screen, fig_ewald_side, fig_ewald_top,
-              fig_screens, fig_rod_profile, fig_rod_crossings):
+              fig_screens, fig_rod_profile, fig_rod_crossings, fig_fidelity):
         f()
         print("wrote", OUT / f"{f.__name__.removeprefix('fig_')}.png")
 
