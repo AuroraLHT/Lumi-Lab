@@ -150,7 +150,7 @@ class Kinematic:
         paths = self._paths(scene, k_out, valid) if islands else []
         spots += [s for path in paths for s in self._bulk_spots(scene, path)]
         facets = self._facets(scene, k_out, valid) if islands else []
-        spots += [s for f in facets for s in self._rod_spots(scene, f.face, f.lattice, f.qz)]
+        spots += _strongest_each([s for f in facets for s in self._rod_spots(scene, f.face, f.lattice, f.qz)])
         if scene.request.morphology.facets and not islands:
             scene.warnings.append("the facets are the islands' side faces: set islands above 0 to see them")
         _normalise(spots)
@@ -415,7 +415,14 @@ class Kinematic:
         tops = [(_UP, 1.0)]
         facets = [f for f in scene.request.morphology.facets if f.strength > 0]
         if scene.U > 0 and facets:
-            tops = [(_facet_normal(scene, f), f.strength) for f in facets]
+            # Facets on one plane are one face to refract at, of their strengths' sum:
+            # the same image, without a copy of every spot for each pair of them.
+            planes: dict[tuple, tuple[np.ndarray, float]] = {}
+            for f in facets:
+                n = _facet_normal(scene, f)
+                key = tuple(np.round(n, 9) + 0.0)
+                planes[key] = (n, planes.get(key, (n, 0.0))[1] + f.strength)
+            tops = list(planes.values())
         entries = [(n, w) for n, w in tops if n @ scene.k_in < 0]
         if not entries:  # every facet faces away: in through the top
             entries = [(_UP, 1.0)]
@@ -621,6 +628,17 @@ class _FacetRods:
     spread: _Spread
     foot: np.ndarray
     strength: float
+
+
+def _strongest_each(spots: list[RheedSpot]) -> list[RheedSpot]:
+    """One spot per place: facets of two sizes on one plane cross the sphere at the same
+    points, and the list says where those are, not how many facets have them."""
+    best: dict[tuple, RheedSpot] = {}
+    for s in spots:
+        key = tuple(round(x, 4) + 0.0 for x in s.q)
+        if key not in best or s.intensity > best[key].intensity:
+            best[key] = s
+    return list(best.values())
 
 
 def _surface_face(scene: Scene) -> _Face:

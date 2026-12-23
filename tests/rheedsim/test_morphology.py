@@ -229,3 +229,25 @@ def test_facets_of_no_strength_leave_the_islands_as_they_were():
     (_, a), (_, b) = simulate(req(plain)), simulate(req(off))
     assert a.max() == 1
     np.testing.assert_array_equal(a, b)
+
+
+@pytest.mark.parametrize("volts", [0, 15])
+def test_facets_sharing_a_plane_list_each_spot_once(volts):
+    def run(*facets):
+        return simulate(req(Morphology(islands=1, island_nm=6, inner_potential_v=volts, facets=list(facets))))
+
+    def places(meta):
+        return sorted((s.kind, s.label, round(s.x_px, 2), round(s.y_px, 2)) for s in meta.spots
+                      if s.kind in ("bulk", "facet"))
+
+    one, image = run(Facet(normal=[0, 0, 1], strength=2))
+    twice, image_twice = run(Facet(normal=[0, 0, 1]), Facet(normal=[0, 0, 1]))
+    assert places(twice) == places(one) and len(set(places(one))) == len(places(one))
+    np.testing.assert_allclose(image_twice, image, atol=1e-5)
+    # Two sizes on one plane is a mix worth asking for: both drawn, each place listed once.
+    mixed, image_mixed = run(Facet(normal=[0, 0, 1], size_nm=3), Facet(normal=[0, 0, 1], size_nm=12))
+    assert places(mixed) == places(one)
+    assert np.abs(image_mixed - image).max() > 0.01
+    # Different planes still refract their own copies.
+    both, _ = run(Facet(normal=[0, 0, 1]), Facet(normal=[1, 1, -1]))
+    assert len(set(places(both))) == len(places(both)) > len(places(one))

@@ -929,7 +929,8 @@ vertical, 35.3° from the horizontal; for $(11\bar1)$ it is 70.5° and 19.5°.
 
 **Spot list.** The Ewald sphere crosses a face's rod at
 $\mathbf k_{\text{out},\parallel}^f=\mathbf k_{\text{in},\parallel}^f+\mathbf g$, as in §5.
-These are the `facet` spots, listed when they leave above the surface.
+These are the `facet` spots, listed when they leave above the surface, and once for each
+place even if two facets (of different sizes, say) share a plane.
 
 Facets are part of the islands: with `islands` = 0 they are not drawn, and the result
 carries a warning.
@@ -989,7 +990,8 @@ $$
 w_{ab}=\frac{S_aS_b}{\sum_{a',b'}S_{a'}S_{b'}}
 $$
 
-with $S=1$ for the top face. The image is §9's sum with this $\mathbf q$, over the pixels
+with $S=1$ for the top face. Facets listed on the same plane count as one face with the sum
+of their strengths. The image is §9's sum with this $\mathbf q$, over the pixels
 with $\hat{\mathbf n}_b\cdot\mathbf k_\text{out}>0$:
 
 $$
