@@ -839,6 +839,8 @@ mask_block_position = 75.0
 [experiment.bounds]
 mask_travel_max = 160.0
 temperature_min = 160.0
+# Only for legacy MI mode. Under pld-service the limit is its own [heater] max_celsius,
+# read live. Either way a setpoint over the limit is refused.
 temperature_max = 1000.0
 temperature_pid_engage_threshold = 220.0
 # The heating current (A) the warm-up from cold raises to before PID takes over. The
