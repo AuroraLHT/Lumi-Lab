@@ -28,13 +28,16 @@ chamber reads back what the step meant (temperature, pressure, position, pulses)
       (missing: person reminded to create them)
 - [ ] Snapshot chamber `start` (shutter away) — id
 - [ ] Pre-ablation amounts read (list_target_preablation) for every layer's material
-- [ ] Laser test today (list_laser_tests / begin → fire → confirm) — ratio
+- [ ] Laser test today (list_laser_tests / begin → fire → confirm) — ratio ___, against the
+      last tests and your reference ___; person reminded to check the excimer beam path
 - [ ] Excimer to laser_standby (control ours) / mode read back (control not ours)
 - [ ] Gas: the person said ___; pressure control on → setpoint (wait) → read back ___
 - [ ] Sample stage moved by hand since the heating laser was last aligned? → person reminded
-      to re-align the laser on the sample
+      to re-align the laser on the sample (procedures/ld-alignment.md)
 
 ## Heating and alignment
+- [ ] chamber_state.motion.sample_too_low is false (true: ask the person to raise the
+      holder to deposition height; never heat low)
 - [ ] Heater found off → initiate_heating_laser (found on: told the person); to_temperature ___ °C at ___ °C/min, wait false — task id
 - [ ] Above 350 °C: RHEED alignment gates A–I (procedures/rheed-azimuth-alignment.md)
   - [ ] A sim table  - [ ] B gun/clips  - [ ] C deflection  - [ ] D θ vs θ+180

@@ -157,9 +157,12 @@ Also by hand, with no tool: the RHEED beam position screws, incidence angle, cam
 and sample-stage adjustment, and pressing MOTOR ENABLE when `is_motor_free` says the holding
 lock is released (`release_control` first, or the button does nothing). **[hard]** After any
 hand move of the sample stage, remind the person to re-align the heating laser on the
-sample, before heating if possible. A
+sample, before heating if possible (`procedures/ld-alignment.md`). A
 Mask1 move or homing refused with `chamber_state.motion.sample_too_low` set means the sample
 sits below its height threshold: ask the person to raise it (by hand), do not retry.
+**[hard]** Never start heating while `sample_too_low` is set. Nothing refuses it for you:
+the sensor blocks only Mask1, so read it before `initiate_heating_laser`.
+
 The pressure is set by pld-service itself under the default driver, control first, then
 the setpoint:
 1. `set_pressure_control(on: true)` arms control and moves nothing (state `armed`).
@@ -177,6 +180,17 @@ and any interlock, stops control and clears the setpoint, so the next control ne
 steps again. Only under `--use-legacy-mi-mode` on the real chamber does
 `set_pressure_setpoint` not command the controller: it raises a `pressure` confirmation
 asking the person to set it (state `unknown`).
+
+The setpoint picks one of two regimes:
+
+| Regime | Setpoint | Gauge | Flow |
+| --- | --- | --- | --- |
+| low | up to 2e-4 Torr | IG1 | from MFC1's recorded flow table |
+| high | 3e-3 to 1e-1 Torr | CDG10 (or CDG11, if chosen) | regulated (PID), IG1 off |
+
+pld-service refuses a setpoint between them (2e-4 to 3e-3 Torr) or above 1e-1, and leaves
+the pressure as it was. Do not pick a nearby value yourself: ask the person which side
+they want.
 
 In the high regime (3e-3..1e-1 Torr) pld-service also turns the bypass valve to the
 setpoint's band: open up to 1e-2, middle up to 3e-2, close up to 1e-1.
@@ -368,6 +382,8 @@ Stop and ask the person when any of these happen:
 - `procedures/rheed-beam-path-check.md`: the rough RHEED angle at the start of a run, from
   the holder screws and their markers on the chamber camera; making those markers after
   the gun or the holder stage was touched.
+- `procedures/ld-alignment.md`: re-aligning the heating laser after a hand move of the
+  sample stage, checked against the `mask-center` marker.
 - `procedures/sequences.md`: step lists pld-service runs (wedges, combinatorial runs).
 - `reference/laser.md`: the daily laser test and how the energy is set.
 - `reference/temperature.md`: what the pyrometer reads, its emissivity history,
