@@ -31,6 +31,20 @@ The driver records the test (source, meter, ratio = meter / source, who fired, w
 confirmed) in growth.db, in the step journal and in the recording if one is running.
 **[hard]** Do not move the carousel between `begin_laser_test` and `confirm_laser_test`.
 
+**[hard] Remind the person to check the excimer beam path** at every daily test. A primary
+mirror of this setup has to be unplugged and plugged back in, which can shift the beam.
+The person checks that the laser spot is uniform and, if it is not, re-aligns it with the
+two tilt screws on that mirror's holder. Then fire the test again, and confirm it with the
+meter reading from after the adjustment.
+
+**Compare the ratio** with the last few tests (`list_laser_tests`) and with the reference in
+your own notes: the best ratio at 21 kV with the beam aligned, the window clean and the gas
+fresh. A jump either way means the beam path changed. Below the reference, tell the person
+and **ask for a laser alignment** before going on; a coated window and old gas are the
+other causes (`equipment.md`). Record a re-alignment as maintenance (`equipment` "excimer
+beam path (mirror)", `kind` "alignment") with the source and meter readings before and
+after, and note a new best ratio as the reference.
+
 ## Setting the energy for a deposition
 
 `begin_set_laser_power` with the energy wanted at the meter, mJ. The driver switches the
