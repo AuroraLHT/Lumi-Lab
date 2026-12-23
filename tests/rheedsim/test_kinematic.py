@@ -23,7 +23,7 @@ from lumi.contracts.payloads.simulation import (  # noqa: E402
     SurfaceSpec,
 )
 from lumi.rheedsim import StructureStore, simulate  # noqa: E402
-from lumi.rheedsim.kinematic import Kinematic, _Spread  # noqa: E402
+from lumi.rheedsim.kinematic import Kinematic, _Spread, _surface_face  # noqa: E402
 from lumi.rheedsim.scene import build  # noqa: E402
 
 SCREEN = ScreenSpec(camera_length_mm=300, pixel_size_mm=0.25, width_px=400, height_px=300,
@@ -49,7 +49,7 @@ def test_the_specular_rod_peaks_at_the_bragg_condition():
     r = req()
     scene = build(r, StructureStore(None).get("SrTiO3"), SCREEN)
     qz = scene.k * math.sin(scene.theta) + np.linspace(0.3, 8.0, 3000)
-    (lat,) = Kinematic()._lattices(scene, np.zeros((2, 1)), qz, _Spread(1e-4, 1e-4, 0.0), 0.03)
+    (lat,) = Kinematic()._lattices(scene, _surface_face(scene), np.zeros((2, 1)), qz, _Spread(1e-4, 1e-4, 0.0), 0.03)
     profile = lat.table[lat.index[-lat.m0, -lat.n0]]
     for order in (4, 6):
         bragg = 2 * math.pi * order / 3.905

@@ -33469,6 +33469,46 @@
                   "title": "BeamSpec",
                   "type": "object"
                 },
+                "Facet": {
+                  "description": "One side face of the 3D islands. It has rods of its own, along its own normal:\ninclined streaks (chevrons) through the bulk spots. Each face is one entry, so an\nisland with one tilt sense is described by leaving the others out.",
+                  "properties": {
+                    "normal": {
+                      "items": {
+                        "type": "integer"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "title": "Normal",
+                      "type": "array"
+                    },
+                    "size_nm": {
+                      "anyOf": [
+                        {
+                          "maximum": 1000,
+                          "minimum": 0.5,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Size Nm"
+                    },
+                    "strength": {
+                      "default": 1.0,
+                      "maximum": 10,
+                      "minimum": 0,
+                      "title": "Strength",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "normal"
+                  ],
+                  "title": "Facet",
+                  "type": "object"
+                },
                 "Lattice": {
                   "properties": {
                     "a": {
@@ -33557,6 +33597,36 @@
                       "title": "Debye Waller B",
                       "type": "number"
                     },
+                    "facets": {
+                      "default": [],
+                      "items": {
+                        "$ref": "#/$defs/Facet"
+                      },
+                      "maxItems": 8,
+                      "title": "Facets",
+                      "type": "array"
+                    },
+                    "inner_potential_v": {
+                      "default": 0.0,
+                      "maximum": 50,
+                      "minimum": 0,
+                      "title": "Inner Potential V",
+                      "type": "number"
+                    },
+                    "island_height_nm": {
+                      "anyOf": [
+                        {
+                          "maximum": 1000,
+                          "minimum": 0.2,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Island Height Nm"
+                    },
                     "island_nm": {
                       "default": 5.0,
                       "maximum": 1000,
@@ -33576,7 +33646,7 @@
                         {
                           "maximum": 500,
                           "minimum": 1,
-                          "type": "integer"
+                          "type": "number"
                         },
                         {
                           "type": "null"
@@ -33585,11 +33655,25 @@
                       "default": null,
                       "title": "Layers"
                     },
+                    "layers_sigma": {
+                      "default": 0.0,
+                      "maximum": 100,
+                      "minimum": 0,
+                      "title": "Layers Sigma",
+                      "type": "number"
+                    },
                     "mean_free_path_nm": {
                       "default": 10.0,
                       "maximum": 1000,
                       "minimum": 0.1,
                       "title": "Mean Free Path Nm",
+                      "type": "number"
+                    },
+                    "roughness_beta": {
+                      "default": 0.0,
+                      "maximum": 0.95,
+                      "minimum": 0,
+                      "title": "Roughness Beta",
                       "type": "number"
                     },
                     "terrace_nm": {
@@ -33890,10 +33974,15 @@
                   "$ref": "#/$defs/Morphology",
                   "default": {
                     "debye_waller_b": 0.5,
+                    "facets": [],
+                    "inner_potential_v": 0.0,
+                    "island_height_nm": null,
                     "island_nm": 5.0,
                     "islands": 0.0,
                     "layers": null,
+                    "layers_sigma": 0.0,
                     "mean_free_path_nm": 10.0,
+                    "roughness_beta": 0.0,
                     "terrace_nm": 50.0
                   }
                 },
@@ -34030,7 +34119,8 @@
                         "rod",
                         "fractional",
                         "streak_max",
-                        "bulk"
+                        "bulk",
+                        "facet"
                       ],
                       "title": "Kind",
                       "type": "string"
@@ -34482,6 +34572,46 @@
                   "title": "BeamSpec",
                   "type": "object"
                 },
+                "Facet": {
+                  "description": "One side face of the 3D islands. It has rods of its own, along its own normal:\ninclined streaks (chevrons) through the bulk spots. Each face is one entry, so an\nisland with one tilt sense is described by leaving the others out.",
+                  "properties": {
+                    "normal": {
+                      "items": {
+                        "type": "integer"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "title": "Normal",
+                      "type": "array"
+                    },
+                    "size_nm": {
+                      "anyOf": [
+                        {
+                          "maximum": 1000,
+                          "minimum": 0.5,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Size Nm"
+                    },
+                    "strength": {
+                      "default": 1.0,
+                      "maximum": 10,
+                      "minimum": 0,
+                      "title": "Strength",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "normal"
+                  ],
+                  "title": "Facet",
+                  "type": "object"
+                },
                 "Lattice": {
                   "properties": {
                     "a": {
@@ -34570,6 +34700,36 @@
                       "title": "Debye Waller B",
                       "type": "number"
                     },
+                    "facets": {
+                      "default": [],
+                      "items": {
+                        "$ref": "#/$defs/Facet"
+                      },
+                      "maxItems": 8,
+                      "title": "Facets",
+                      "type": "array"
+                    },
+                    "inner_potential_v": {
+                      "default": 0.0,
+                      "maximum": 50,
+                      "minimum": 0,
+                      "title": "Inner Potential V",
+                      "type": "number"
+                    },
+                    "island_height_nm": {
+                      "anyOf": [
+                        {
+                          "maximum": 1000,
+                          "minimum": 0.2,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Island Height Nm"
+                    },
                     "island_nm": {
                       "default": 5.0,
                       "maximum": 1000,
@@ -34589,7 +34749,7 @@
                         {
                           "maximum": 500,
                           "minimum": 1,
-                          "type": "integer"
+                          "type": "number"
                         },
                         {
                           "type": "null"
@@ -34598,11 +34758,25 @@
                       "default": null,
                       "title": "Layers"
                     },
+                    "layers_sigma": {
+                      "default": 0.0,
+                      "maximum": 100,
+                      "minimum": 0,
+                      "title": "Layers Sigma",
+                      "type": "number"
+                    },
                     "mean_free_path_nm": {
                       "default": 10.0,
                       "maximum": 1000,
                       "minimum": 0.1,
                       "title": "Mean Free Path Nm",
+                      "type": "number"
+                    },
+                    "roughness_beta": {
+                      "default": 0.0,
+                      "maximum": 0.95,
+                      "minimum": 0,
+                      "title": "Roughness Beta",
                       "type": "number"
                     },
                     "terrace_nm": {
@@ -34903,10 +35077,15 @@
                   "$ref": "#/$defs/Morphology",
                   "default": {
                     "debye_waller_b": 0.5,
+                    "facets": [],
+                    "inner_potential_v": 0.0,
+                    "island_height_nm": null,
                     "island_nm": 5.0,
                     "islands": 0.0,
                     "layers": null,
+                    "layers_sigma": 0.0,
                     "mean_free_path_nm": 10.0,
+                    "roughness_beta": 0.0,
                     "terrace_nm": 50.0
                   }
                 },
@@ -35043,7 +35222,8 @@
                         "rod",
                         "fractional",
                         "streak_max",
-                        "bulk"
+                        "bulk",
+                        "facet"
                       ],
                       "title": "Kind",
                       "type": "string"
@@ -35495,6 +35675,46 @@
                   "title": "BeamSpec",
                   "type": "object"
                 },
+                "Facet": {
+                  "description": "One side face of the 3D islands. It has rods of its own, along its own normal:\ninclined streaks (chevrons) through the bulk spots. Each face is one entry, so an\nisland with one tilt sense is described by leaving the others out.",
+                  "properties": {
+                    "normal": {
+                      "items": {
+                        "type": "integer"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "title": "Normal",
+                      "type": "array"
+                    },
+                    "size_nm": {
+                      "anyOf": [
+                        {
+                          "maximum": 1000,
+                          "minimum": 0.5,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Size Nm"
+                    },
+                    "strength": {
+                      "default": 1.0,
+                      "maximum": 10,
+                      "minimum": 0,
+                      "title": "Strength",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "normal"
+                  ],
+                  "title": "Facet",
+                  "type": "object"
+                },
                 "Lattice": {
                   "properties": {
                     "a": {
@@ -35583,6 +35803,36 @@
                       "title": "Debye Waller B",
                       "type": "number"
                     },
+                    "facets": {
+                      "default": [],
+                      "items": {
+                        "$ref": "#/$defs/Facet"
+                      },
+                      "maxItems": 8,
+                      "title": "Facets",
+                      "type": "array"
+                    },
+                    "inner_potential_v": {
+                      "default": 0.0,
+                      "maximum": 50,
+                      "minimum": 0,
+                      "title": "Inner Potential V",
+                      "type": "number"
+                    },
+                    "island_height_nm": {
+                      "anyOf": [
+                        {
+                          "maximum": 1000,
+                          "minimum": 0.2,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "title": "Island Height Nm"
+                    },
                     "island_nm": {
                       "default": 5.0,
                       "maximum": 1000,
@@ -35602,7 +35852,7 @@
                         {
                           "maximum": 500,
                           "minimum": 1,
-                          "type": "integer"
+                          "type": "number"
                         },
                         {
                           "type": "null"
@@ -35611,11 +35861,25 @@
                       "default": null,
                       "title": "Layers"
                     },
+                    "layers_sigma": {
+                      "default": 0.0,
+                      "maximum": 100,
+                      "minimum": 0,
+                      "title": "Layers Sigma",
+                      "type": "number"
+                    },
                     "mean_free_path_nm": {
                       "default": 10.0,
                       "maximum": 1000,
                       "minimum": 0.1,
                       "title": "Mean Free Path Nm",
+                      "type": "number"
+                    },
+                    "roughness_beta": {
+                      "default": 0.0,
+                      "maximum": 0.95,
+                      "minimum": 0,
+                      "title": "Roughness Beta",
                       "type": "number"
                     },
                     "terrace_nm": {
@@ -35916,10 +36180,15 @@
                   "$ref": "#/$defs/Morphology",
                   "default": {
                     "debye_waller_b": 0.5,
+                    "facets": [],
+                    "inner_potential_v": 0.0,
+                    "island_height_nm": null,
                     "island_nm": 5.0,
                     "islands": 0.0,
                     "layers": null,
+                    "layers_sigma": 0.0,
                     "mean_free_path_nm": 10.0,
+                    "roughness_beta": 0.0,
                     "terrace_nm": 50.0
                   }
                 },
@@ -36073,7 +36342,8 @@
                         "rod",
                         "fractional",
                         "streak_max",
-                        "bulk"
+                        "bulk",
+                        "facet"
                       ],
                       "title": "Kind",
                       "type": "string"
