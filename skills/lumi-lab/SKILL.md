@@ -355,6 +355,10 @@ Stop and ask the person when any of these happen:
   warm-up from cold, and while cooling below ~400 °C as long as it is still falling
   (§1).
 - Pressure above 1.3 × or below 0.7 × its setpoint.
+- "MFC1 has no gas" (a LAB ALERT, from pld-service's warning "MFC1 flow is ... check the gas
+  supply"). The service only warns and switches nothing off. Do not raise the flow or the
+  pressure setpoint: the gas can return as a burst. Ask the person to check the cylinder,
+  regulator and hand valves.
 - `check_logging_alive` says the log is stale, or a node drops out of `list_nodes`.
 - A tool call times out (usually a node is down; sometimes the chamber's completion
   message was lost). Do not re-issue a motion or a deposition to "try
