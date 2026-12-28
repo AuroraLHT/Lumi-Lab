@@ -265,10 +265,12 @@ async def test_the_agent_takes_chamber_control_only_when_nobody_holds_it():
 
 
 class FakePld:
-    """chamber.pld for LabAlerts: a RHEED state and an event list."""
+    """chamber.pld for LabAlerts: a RHEED state, MFC1 and an event list."""
 
-    def __init__(self, events=(), **rheed):
-        from lumi.contracts.payloads.pld import PldEvent
+    def __init__(self, events=(), mfc1=(None, None), **rheed):
+        from lumi.contracts.payloads.pld import PldEvent, PldGas
+
+        self.gas = PldGas(mfc1_setpoint=mfc1[0], mfc1_flow=mfc1[1])
 
         base = dict(present=True, link_ok=True, filament_on=True, filament_readback_ma=1850.0,
                     hv_on=True, hv_set_kv=25.0, hv_readback_kv=25.0, emission_ua=12.0, last_alert="")
@@ -282,7 +284,7 @@ class FakePld:
         self.calls += 1
         if op_name == "recent_events":
             return PldEventList(events=self.events)
-        return PldChamberState.model_construct(rheed=PldRheed(**self.rheed))
+        return PldChamberState.model_construct(rheed=PldRheed(**self.rheed), gas=self.gas)
 
 
 LOST = "13:01:51 HV lost (read-back 3.00 kV, set 25.00 kV)"
@@ -344,6 +346,34 @@ async def test_a_lost_hv_is_still_seen_after_a_later_alert_overwrites_last_alert
 async def test_the_hv_reading_low_while_on_is_a_notice_before_the_watchdog_trips():
     result = await alerted(FakePld(hv_readback_kv=0.0))
     assert result.content[0].text.startswith("LAB ALERT: RHEED HV lost (HV read-back 0 kV")
+
+
+NO_GAS = (2.0, "warning", "MFC1 flow is 0.02 sccm with 5.00 sccm set, for 10 s: check the gas supply "
+                          "(cylinder, regulator, hand valves)")
+GAS_BACK = (3.0, "pressure", "MFC1 flow follows its set point again: 4.98 of 5.00 sccm, after 63 s")
+
+
+async def test_every_result_leads_with_mfc1_having_no_gas_until_it_flows():
+    """2026-12-23: 18 minutes without gas, then a burst that tripped TCG1."""
+    result = await alerted(FakePld([NO_GAS], mfc1=(5.0, 0.02)))
+    text = result.content[0].text
+    assert text.startswith("LAB ALERT: MFC1 has no gas") and "now 0.02 of 5.00 sccm" in text
+    assert time.strftime("%H:%M:%S", time.localtime(2.0)) in text
+    assert "Sample move done" in result.content[1].text
+
+    for quiet in (
+        FakePld([NO_GAS, GAS_BACK], mfc1=(5.0, 4.98)),  # it came back
+        FakePld([NO_GAS, GAS_BACK], mfc1=(9.0, 2.0)),   # back, and a new set point on its way
+        FakePld([NO_GAS], mfc1=(0.0, 0.0)),             # switched off: the service says nothing
+        FakePld([], mfc1=(5.0, 0.02)),                  # low, but not for the service's 10 s
+        FakePld([NO_GAS]),                              # MFC1 not read
+    ):
+        assert not (await alerted(quiet)).content[0].text.startswith("LAB ALERT")
+
+    # Gone again after it came back, and the gun's fault beside it.
+    again = [NO_GAS, GAS_BACK, (4.0, *NO_GAS[1:])]
+    both = await alerted(FakePld(again, mfc1=(5.0, 0.0), hv_on=False, last_alert=LOST))
+    assert [c.text[:21] for c in both.content[:2]] == ["LAB ALERT: RHEED HV l", "LAB ALERT: MFC1 has n"]
 
 
 async def test_a_quiet_or_absent_chamber_never_holds_up_a_call():
